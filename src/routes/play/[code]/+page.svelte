@@ -37,6 +37,13 @@
 	let nowMs = $state(Date.now());
 	let fx3d = $state(true);
 	let armedTileIndex = $state(/** @type {number | null} */ (null));
+	let alertBanner = $state(
+		/** @type {{ id: string, type: string, icon: string, title: string, message: string } | null} */ (
+			null
+		)
+	);
+	let lastAlertEventId = $state('');
+	let seenInitialSnapshot = $state(false);
 
 	let pack = $derived(getThemePack(game?.themePackId ?? 'holiday-2026'));
 
@@ -178,6 +185,50 @@
 			busy = false;
 		}
 	}
+
+	// Pop a clear 4.5s alert banner on dramatic events (Landmine chaos, Power-Up earned, Mystery Prize, Hard Reset)
+	$effect(() => {
+		const top = game?.eventLog[0];
+		if (!game) return;
+		if (!seenInitialSnapshot) {
+			seenInitialSnapshot = true;
+			lastAlertEventId = top?.id ?? '';
+			return;
+		}
+		if (!top || top.id === lastAlertEventId) return;
+		lastAlertEventId = top.id;
+
+		const importantTypes = new Set([
+			'landmine',
+			'challenge_success',
+			'challenge_fail',
+			'mystery_prize',
+			'start_over_blocked',
+			'hard_reset'
+		]);
+		if (!importantTypes.has(top.type)) return;
+
+		const titles = /** @type {Record<string, string>} */ ({
+			landmine: 'LANDMINE TRIGGERED!',
+			challenge_success: 'POWER-UP EARNED!',
+			challenge_fail: 'CHALLENGE MISSED',
+			mystery_prize: 'MYSTERY PRIZE!',
+			start_over_blocked: 'START OVER BLOCKED!',
+			hard_reset: 'BOARD HARD RESET!'
+		});
+
+		alertBanner = {
+			id: top.id,
+			type: top.type,
+			icon: top.icon ?? '✨',
+			title: titles[top.type] ?? 'CHAOS ALERT!',
+			message: top.message
+		};
+		const timer = setTimeout(() => {
+			if (alertBanner?.id === top.id) alertBanner = null;
+		}, 4500);
+		return () => clearTimeout(timer);
+	});
 
 	// Clear any armed tile selection if it's no longer your turn or that tile is no longer hidden
 	$effect(() => {
@@ -500,6 +551,59 @@
 				{/if}
 			{/if}
 		</div>
+
+		<!-- MODAL 0: ACTION / CHALLENGE MODAL ON PLAYER PHONE -->
+		{#if game.status === 'challenge_pending' && game.pendingChallenge}
+			{@const isMyChallenge = game.pendingChallenge.playerId === me.id}
+			{@const chalPlayer = game.players[game.pendingChallenge.playerId]}
+			<div class="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+				<div
+					class="w-full max-w-sm rounded-3xl border-2 p-6 text-center shadow-2xl
+						{isMyChallenge
+							? 'border-amber-400 bg-slate-950 ring-4 ring-amber-400/25'
+							: 'border-white/25 bg-slate-950/95'}"
+				>
+					<div class="text-xs font-black tracking-widest text-amber-300 uppercase">
+						{isMyChallenge
+							? '🌟 YOUR CHALLENGE!'
+							: `Challenge · ${chalPlayer?.name ?? 'Player'}`}
+					</div>
+					<div class="mt-2 text-5xl">{game.pendingChallenge.icon}</div>
+					<h3 class="mt-2 text-2xl font-black text-white">{game.pendingChallenge.title}</h3>
+					<p class="mt-3 rounded-2xl bg-white/10 p-4 text-sm leading-relaxed text-amber-100">
+						{game.pendingChallenge.prompt}
+					</p>
+					<p class="mt-4 text-xs font-semibold text-white/65">
+						{isMyChallenge
+							? `Nail it for a random Power-Up in ${pack.ui.inventoryLabel}! Host clicks Success or Fail on TV.`
+							: 'Host is judging Success or Fail on the TV…'}
+					</p>
+				</div>
+			</div>
+		{/if}
+
+		<!-- DRAMATIC EVENT BANNER (LANDMINE / POWER-UP EARNED / RESET) -->
+		{#if alertBanner && game.status !== 'block_window' && game.status !== 'challenge_pending' && game.status !== 'mulligan_pending'}
+			<button
+				type="button"
+				onclick={() => (alertBanner = null)}
+				class="fixed inset-x-3 top-16 z-40 mx-auto flex max-w-md cursor-pointer items-center gap-3 rounded-2xl border-2 p-4 text-left shadow-2xl backdrop-blur-md
+					{alertBanner.type === 'landmine' || alertBanner.type === 'hard_reset'
+						? 'border-rose-400 bg-rose-950/95 text-rose-50'
+						: alertBanner.type === 'challenge_success' || alertBanner.type === 'mystery_prize'
+							? 'border-emerald-400 bg-emerald-950/95 text-emerald-50'
+							: 'border-amber-400 bg-slate-950/95 text-amber-50'}"
+			>
+				<span class="text-4xl">{alertBanner.icon}</span>
+				<div class="min-w-0 flex-1">
+					<div class="text-[11px] font-black tracking-widest uppercase opacity-80">
+						{alertBanner.title}
+					</div>
+					<div class="mt-0.5 text-sm leading-snug font-bold">{alertBanner.message}</div>
+				</div>
+				<span class="text-xs opacity-60">✕</span>
+			</button>
+		{/if}
 
 		<!-- MODAL 1: STEAL A PRIZE TARGET PICKER -->
 		{#if stealPickerOpen}

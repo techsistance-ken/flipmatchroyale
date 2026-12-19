@@ -30,6 +30,13 @@
 	let fx3d = $state(true);
 	let boardShake = $state(false);
 	let lastLandmineEventId = $state('');
+	let hostAlert = $state(
+		/** @type {{ id: string, type: string, icon: string, title: string, message: string } | null} */ (
+			null
+		)
+	);
+	let lastHostAlertId = $state('');
+	let seenInitialHostSnapshot = $state(false);
 
 	let pack = $derived(getThemePack(game?.themePackId ?? 'holiday-2026'));
 
@@ -133,6 +140,48 @@
 		}, 100);
 
 		return () => clearInterval(interval);
+	});
+
+	// Pop a big TV banner on dramatic events (Landmine, Power-Up earned, Mystery Prize, Block, Hard Reset)
+	$effect(() => {
+		const top = game?.eventLog[0];
+		if (!game) return;
+		if (!seenInitialHostSnapshot) {
+			seenInitialHostSnapshot = true;
+			lastHostAlertId = top?.id ?? '';
+			return;
+		}
+		if (!top || top.id === lastHostAlertId) return;
+		lastHostAlertId = top.id;
+
+		const importantTypes = new Set([
+			'landmine',
+			'challenge_success',
+			'mystery_prize',
+			'start_over_blocked',
+			'hard_reset'
+		]);
+		if (!importantTypes.has(top.type)) return;
+
+		const titles = /** @type {Record<string, string>} */ ({
+			landmine: 'LANDMINE TRIGGERED!',
+			challenge_success: 'POWER-UP AWARDED!',
+			mystery_prize: 'MYSTERY PRIZE!',
+			start_over_blocked: 'START OVER BLOCKED!',
+			hard_reset: 'BOARD HARD RESET!'
+		});
+
+		hostAlert = {
+			id: top.id,
+			type: top.type,
+			icon: top.icon ?? '✨',
+			title: titles[top.type] ?? 'CHAOS ALERT!',
+			message: top.message
+		};
+		const t = setTimeout(() => {
+			if (hostAlert?.id === top.id) hostAlert = null;
+		}, 4500);
+		return () => clearTimeout(t);
 	});
 
 	// Brief board shake when a Landmine triggers (only when 3D FX is enabled)
@@ -511,6 +560,31 @@
 				</aside>
 			</div>
 		</div>
+
+		<!-- DRAMATIC TV EVENT BANNER (LANDMINE / POWER-UP / MYSTERY PRIZE / RESET) -->
+		{#if hostAlert && game.status === 'playing'}
+			<button
+				type="button"
+				onclick={() => (hostAlert = null)}
+				class="fixed inset-x-4 bottom-4 z-40 mx-auto flex max-w-2xl cursor-pointer items-center gap-4 rounded-2xl border-2 px-5 py-3 text-left shadow-2xl backdrop-blur-md xl:bottom-6 xl:px-6 xl:py-4
+					{hostAlert.type === 'landmine' || hostAlert.type === 'hard_reset'
+						? 'border-rose-400 bg-rose-950/95 text-rose-50'
+						: hostAlert.type === 'challenge_success' || hostAlert.type === 'mystery_prize'
+							? 'border-emerald-400 bg-emerald-950/95 text-emerald-50'
+							: 'border-amber-400 bg-slate-950/95 text-amber-50'}"
+			>
+				<span class="text-4xl xl:text-5xl">{hostAlert.icon}</span>
+				<div class="min-w-0 flex-1">
+					<div class="text-[11px] font-black tracking-widest uppercase opacity-80 xl:text-xs">
+						{hostAlert.title}
+					</div>
+					<div class="mt-0.5 text-base leading-snug font-black xl:text-xl">
+						{hostAlert.message}
+					</div>
+				</div>
+				<span class="text-sm opacity-60">✕</span>
+			</button>
+		{/if}
 
 		<!-- OVERLAY 1: ACTION / CHALLENGE ARBITRATION -->
 		{#if game.status === 'challenge_pending' && game.pendingChallenge}
