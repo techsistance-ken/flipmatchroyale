@@ -31,7 +31,7 @@
 	let boardShake = $state(false);
 	let lastLandmineEventId = $state('');
 	let hostAlert = $state(
-		/** @type {{ id: string, type: string, icon: string, title: string, message: string, extraNote?: string } | null} */ (
+		/** @type {{ id: string, type: string, icon: string, title: string, cardTitle?: string, cardRule?: string, message: string, extraNote?: string } | null} */ (
 			null
 		)
 	);
@@ -212,12 +212,14 @@
 			type: primary.type,
 			icon: primary.icon ?? '✨',
 			title: titles[primary.type] ?? 'CHAOS ALERT!',
+			cardTitle: primary.cardTitle,
+			cardRule: primary.cardRule,
 			message: primary.message,
 			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined
 		};
 		const t = setTimeout(() => {
 			if (hostAlert?.id === bannerId) hostAlert = null;
-		}, 4800);
+		}, 5800);
 		return () => clearTimeout(t);
 	});
 
@@ -601,10 +603,15 @@
 				<span class="text-4xl xl:text-5xl">{hostAlert.icon}</span>
 				<div class="min-w-0 flex-1">
 					<div class="text-[11px] font-black tracking-widest uppercase opacity-80 xl:text-xs">
-						{hostAlert.title}
+						{hostAlert.title}{#if hostAlert.cardTitle} · {hostAlert.cardTitle}{/if}
 					</div>
-					<div class="mt-0.5 text-base leading-snug font-black xl:text-xl">
-						{hostAlert.message}
+					{#if hostAlert.cardRule}
+						<div class="mt-0.5 text-xs text-white/80 italic xl:text-sm">
+							"{hostAlert.cardRule}"
+						</div>
+					{/if}
+					<div class="mt-1 text-base leading-snug font-black text-amber-100 xl:text-xl">
+						{hostAlert.cardRule ? '→ ' : ''}{hostAlert.message}
 					</div>
 					{#if hostAlert.extraNote}
 						<div class="mt-1 inline-block rounded-lg bg-amber-400/20 px-2.5 py-0.5 text-xs font-extrabold text-amber-200">

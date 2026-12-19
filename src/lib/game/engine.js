@@ -203,7 +203,7 @@ function clonePair(state, secretBoard) {
  * @param {number} now
  * @param {string} [icon]
  * @param {number[]} [affectedTiles]
- * @param {{ actorPlayerId?: string, targetPlayerId?: string, boardWide?: boolean }} [meta]
+ * @param {{ actorPlayerId?: string, targetPlayerId?: string, boardWide?: boolean, cardTitle?: string, cardRule?: string }} [meta]
  */
 function pushEvent(state, type, message, now, icon = '✨', affectedTiles = undefined, meta = undefined) {
 	const id = `${now}-${state.eventLog.length + 1}-${Math.floor(Math.random() * 1000)}`;
@@ -212,6 +212,8 @@ function pushEvent(state, type, message, now, icon = '✨', affectedTiles = unde
 	if (affectedTiles && affectedTiles.length > 0) {
 		entry.affectedTiles = affectedTiles;
 	}
+	if (meta?.cardTitle) entry.cardTitle = meta.cardTitle;
+	if (meta?.cardRule) entry.cardRule = meta.cardRule;
 	if (meta?.actorPlayerId) entry.actorPlayerId = meta.actorPlayerId;
 	if (meta?.targetPlayerId) entry.targetPlayerId = meta.targetPlayerId;
 	if (meta?.boardWide) entry.boardWide = true;
@@ -441,6 +443,10 @@ function removeTile(state, tileIndex) {
 function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 	const player = state.players[playerId];
 	const effect = mineTile.effect;
+	const cardMeta = {
+		cardTitle: mineTile.label,
+		cardRule: mineTile.description ?? ''
+	};
 
 	if (effect === 'PASS_PRIZE_RIGHT') {
 		const idx = state.turnOrder.indexOf(playerId);
@@ -452,21 +458,21 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: ${player.name} passes 1 Prize Badge to ${rightPlayer.name}!`,
+				`${player.name} passes 1 Prize Badge to ${rightPlayer.name}! (${player.name}: ${player.prizeBadges}, ${rightPlayer.name}: ${rightPlayer.prizeBadges})`,
 				now,
 				mineTile.icon,
 				undefined,
-				{ actorPlayerId: playerId, targetPlayerId: rightId }
+				{ ...cardMeta, actorPlayerId: playerId, targetPlayerId: rightId }
 			);
 		} else {
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: ${player.name} had no Prize Badges to pass—dodged it!`,
+				`${player.name} has 0 Prize Badges to pass—dodged it!`,
 				now,
 				mineTile.icon,
 				undefined,
-				{ actorPlayerId: playerId }
+				{ ...cardMeta, actorPlayerId: playerId }
 			);
 		}
 		return;
@@ -480,11 +486,11 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: No other leader to swap with—${player.name} keeps their badges!`,
+				`No other leader to swap with—${player.name} keeps their ${player.prizeBadges} Prize Badge${player.prizeBadges === 1 ? '' : 's'}!`,
 				now,
 				mineTile.icon,
 				undefined,
-				{ actorPlayerId: playerId }
+				{ ...cardMeta, actorPlayerId: playerId }
 			);
 		} else {
 			const chosenLeader = leaders[Math.floor(rng() * leaders.length)];
@@ -494,11 +500,11 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: ${player.name} swaps Prize Badges with ${chosenLeader.name}! (${player.name}: ${player.prizeBadges}, ${chosenLeader.name}: ${chosenLeader.prizeBadges})`,
+				`${player.name} swaps Prize Badges with ${chosenLeader.name}! (${player.name}: ${player.prizeBadges}, ${chosenLeader.name}: ${chosenLeader.prizeBadges})`,
 				now,
 				mineTile.icon,
 				undefined,
-				{ actorPlayerId: playerId, targetPlayerId: chosenLeader.id }
+				{ ...cardMeta, actorPlayerId: playerId, targetPlayerId: chosenLeader.id }
 			);
 		}
 		return;
@@ -519,24 +525,25 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 			picked.forEach((boardIdx, k) => {
 				secretBoard[boardIdx] = { ...permuted[k], index: boardIdx };
 			});
+			const tileNums = [...picked].sort((a, b) => a - b).map((i) => `#${i + 1}`).join(', ');
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: ${picked.length} unflipped tiles just got scrambled!`,
+				`Tiles ${tileNums} were just scrambled!`,
 				now,
 				mineTile.icon,
 				picked,
-				{ actorPlayerId: playerId, boardWide: true }
+				{ ...cardMeta, actorPlayerId: playerId, boardWide: true }
 			);
 		} else {
 			pushEvent(
 				state,
 				'landmine',
-				`${mineTile.label}: Not enough unflipped tiles left to scramble!`,
+				`Not enough face-down tiles left to scramble!`,
 				now,
 				mineTile.icon,
 				undefined,
-				{ actorPlayerId: playerId }
+				{ ...cardMeta, actorPlayerId: playerId }
 			);
 		}
 		return;
@@ -547,11 +554,11 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 		pushEvent(
 			state,
 			'landmine',
-			`${mineTile.label}: ${player.name} is snowed in and will lose their next turn!`,
+			`${player.name} is snowed in and will skip their next turn!`,
 			now,
 			mineTile.icon,
 			undefined,
-			{ actorPlayerId: playerId }
+			{ ...cardMeta, actorPlayerId: playerId }
 		);
 	}
 }

@@ -39,7 +39,7 @@
 	let armedTileIndex = $state(/** @type {number | null} */ (null));
 	let pendingFlipIndex = $state(/** @type {number | null} */ (null));
 	let alertBanner = $state(
-		/** @type {{ id: string, type: string, icon: string, title: string, message: string, extraNote?: string, isModal: boolean } | null} */ (
+		/** @type {{ id: string, type: string, icon: string, title: string, cardTitle?: string, cardRule?: string, message: string, extraNote?: string, isModal: boolean } | null} */ (
 			null
 		)
 	);
@@ -276,13 +276,15 @@
 			type: primary.type,
 			icon: primary.icon ?? '✨',
 			title: personalizedTitle(primary.type),
+			cardTitle: primary.cardTitle,
+			cardRule: primary.cardRule,
 			message: primary.message,
 			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined,
 			isModal
 		};
 		const timer = setTimeout(() => {
 			if (alertBanner?.id === bannerId) alertBanner = null;
-		}, isModal ? 4800 : 3400);
+		}, isModal ? 5800 : 3800);
 		return () => clearTimeout(timer);
 	});
 
@@ -678,10 +680,25 @@
 									: 'border-amber-400 bg-slate-950/95 text-amber-50 ring-4 ring-amber-400/25'}"
 					>
 						<div class="text-5xl">{alertBanner.icon}</div>
-						<div class="mt-2 text-xs font-black tracking-widest uppercase opacity-85">
+						<div class="mt-2 text-xs font-black tracking-widest uppercase opacity-80">
 							{alertBanner.title}
 						</div>
-						<div class="mt-2 text-lg leading-snug font-black">{alertBanner.message}</div>
+						{#if alertBanner.cardTitle}
+							<div class="mt-1 text-2xl font-black text-white">{alertBanner.cardTitle}</div>
+							{#if alertBanner.cardRule}
+								<p class="mt-1.5 text-xs leading-relaxed text-white/80 italic">
+									"{alertBanner.cardRule}"
+								</p>
+							{/if}
+							<div class="mt-3 rounded-2xl border border-white/20 bg-black/35 px-4 py-3 text-sm leading-snug font-extrabold text-amber-100">
+								<div class="mb-0.5 text-[10px] font-black tracking-widest text-amber-300 uppercase">
+									Result
+								</div>
+								{alertBanner.message}
+							</div>
+						{:else}
+							<div class="mt-2 text-lg leading-snug font-black">{alertBanner.message}</div>
+						{/if}
 						{#if alertBanner.extraNote}
 							<div class="mt-3 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-extrabold text-amber-200">
 								{alertBanner.extraNote}

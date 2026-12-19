@@ -116,10 +116,10 @@
 		},
 		{
 			"id": "mine-06",
-			"icon": "🛷",
+			"icon": "📦",
 			"effect": "PASS_PRIZE_RIGHT",
 			"title": "Sleigh Spill",
-			"description": "A prize slides off your sleigh—pass 1 Prize Badge to the right!"
+			"description": "A prize slides off your sleigh—pass 1 Prize Badge to the next player!"
 		}
 	],
 	"startOver": {
