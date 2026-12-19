@@ -31,7 +31,7 @@
 	let boardShake = $state(false);
 	let lastLandmineEventId = $state('');
 	let hostAlert = $state(
-		/** @type {{ id: string, type: string, icon: string, title: string, message: string } | null} */ (
+		/** @type {{ id: string, type: string, icon: string, title: string, message: string, extraNote?: string } | null} */ (
 			null
 		)
 	);
@@ -66,11 +66,13 @@
 
 	let blockPct = $derived(Math.min(100, (blockMsLeft / 10_000) * 100));
 
-	let latestShuffledTiles = $derived(
-		game?.eventLog[0]?.type === 'landmine' && game.eventLog[0].affectedTiles
-			? game.eventLog[0].affectedTiles
-			: []
-	);
+	let latestShuffledTiles = $derived.by(() => {
+		const log = game?.eventLog ?? [];
+		const topAt = log[0]?.at;
+		if (!topAt) return [];
+		const landmineEvt = log.find((e) => e.at === topAt && e.type === 'landmine' && e.affectedTiles);
+		return landmineEvt?.affectedTiles ?? [];
+	});
 
 	// Load host session, 3D FX preference & construct join URL on browser
 	$effect(() => {
@@ -142,57 +144,80 @@
 		return () => clearInterval(interval);
 	});
 
-	// Pop a big TV banner on dramatic events (Landmine, Power-Up earned, Mystery Prize, Block, Hard Reset)
+	// Pop a big TV banner on dramatic events (scanning ALL new events so Landmine + Extra Turn never shadow each other)
 	$effect(() => {
-		const top = game?.eventLog[0];
+		const log = game?.eventLog ?? [];
 		if (!game) return;
+		const top = log[0];
 		if (!seenInitialHostSnapshot) {
 			seenInitialHostSnapshot = true;
 			lastHostAlertId = top?.id ?? '';
 			return;
 		}
 		if (!top || top.id === lastHostAlertId) return;
+
+		/** @type {typeof log} */
+		const newEvents = [];
+		for (const evt of log) {
+			if (evt.id === lastHostAlertId) break;
+			newEvents.push(evt);
+		}
 		lastHostAlertId = top.id;
 
-		const importantTypes = new Set([
-			'landmine',
-			'challenge_success',
-			'mystery_prize',
+		// Trigger board shake if any new event in this batch was a landmine
+		const newLandmine = newEvents.find((e) => e.type === 'landmine');
+		if (fx3d && newLandmine && newLandmine.id !== lastLandmineEventId) {
+			lastLandmineEventId = newLandmine.id;
+			boardShake = true;
+			setTimeout(() => {
+				boardShake = false;
+			}, 500);
+		}
+
+		const priority = [
+			'hard_reset',
 			'start_over_blocked',
-			'hard_reset'
-		]);
-		if (!importantTypes.has(top.type)) return;
+			'landmine',
+			'mystery_prize',
+			'challenge_success',
+			'mulligan_used',
+			'powerup_steal',
+			'turn_skipped',
+			'extra_turn_used'
+		];
+		const primary = priority
+			.map((t) => newEvents.find((e) => e.type === t))
+			.find(Boolean);
+		if (!primary) return;
+
+		const secondary = newEvents.find(
+			(e) => e.id !== primary.id && (e.type === 'extra_turn_used' || e.type === 'turn_skipped')
+		);
 
 		const titles = /** @type {Record<string, string>} */ ({
 			landmine: 'LANDMINE TRIGGERED!',
 			challenge_success: 'POWER-UP AWARDED!',
 			mystery_prize: 'MYSTERY PRIZE!',
 			start_over_blocked: 'START OVER BLOCKED!',
-			hard_reset: 'BOARD HARD RESET!'
+			hard_reset: 'BOARD HARD RESET!',
+			mulligan_used: 'MULLIGAN USED!',
+			powerup_steal: 'PRIZE STOLEN!',
+			turn_skipped: 'TURN SKIPPED!',
+			extra_turn_used: 'EXTRA TURN!'
 		});
 
+		const bannerId = primary.id;
 		hostAlert = {
-			id: top.id,
-			type: top.type,
-			icon: top.icon ?? '✨',
-			title: titles[top.type] ?? 'CHAOS ALERT!',
-			message: top.message
+			id: bannerId,
+			type: primary.type,
+			icon: primary.icon ?? '✨',
+			title: titles[primary.type] ?? 'CHAOS ALERT!',
+			message: primary.message,
+			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined
 		};
 		const t = setTimeout(() => {
-			if (hostAlert?.id === top.id) hostAlert = null;
-		}, 4500);
-		return () => clearTimeout(t);
-	});
-
-	// Brief board shake when a Landmine triggers (only when 3D FX is enabled)
-	$effect(() => {
-		const top = game?.eventLog[0];
-		if (!fx3d || !top || top.type !== 'landmine' || top.id === lastLandmineEventId) return;
-		lastLandmineEventId = top.id;
-		boardShake = true;
-		const t = setTimeout(() => {
-			boardShake = false;
-		}, 500);
+			if (hostAlert?.id === bannerId) hostAlert = null;
+		}, 4800);
 		return () => clearTimeout(t);
 	});
 
@@ -581,6 +606,11 @@
 					<div class="mt-0.5 text-base leading-snug font-black xl:text-xl">
 						{hostAlert.message}
 					</div>
+					{#if hostAlert.extraNote}
+						<div class="mt-1 inline-block rounded-lg bg-amber-400/20 px-2.5 py-0.5 text-xs font-extrabold text-amber-200">
+							{hostAlert.extraNote}
+						</div>
+					{/if}
 				</div>
 				<span class="text-sm opacity-60">✕</span>
 			</button>
