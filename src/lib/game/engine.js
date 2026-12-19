@@ -432,15 +432,82 @@ function removeTile(state, tileIndex) {
 }
 
 /**
- * Executes a Landmine effect immediately against the active player/board.
+ * When a prize-moving Landmine isn't actionable right now (e.g. 0 badges to pass or no leader to swap),
+ * swaps it with a random hidden Prize tile so the Landmine stays armed for later and this spot becomes
+ * guaranteed safe with a Prize card underneath.
  * @param {GameState} state
  * @param {SecretTile[]} secretBoard
  * @param {SecretTile} mineTile
  * @param {string} playerId
+ * @param {number | null} excludeIndex
+ * @param {number} now
+ * @param {() => number} rng
+ * @param {{ cardTitle: string, cardRule: string }} cardMeta
+ */
+function swapNonActionableLandmineWithPrize(
+	state,
+	secretBoard,
+	mineTile,
+	playerId,
+	excludeIndex,
+	now,
+	rng,
+	cardMeta
+) {
+	const tileIdx = mineTile.index;
+	const hiddenPrizes = state.tiles
+		.filter((t) => t.state === 'hidden' && t.index !== tileIdx && secretBoard[t.index]?.kind === 'prize')
+		.map((t) => t.index);
+	const preferred =
+		excludeIndex !== null ? hiddenPrizes.filter((i) => i !== excludeIndex) : hiddenPrizes;
+	const pool = preferred.length > 0 ? preferred : hiddenPrizes;
+
+	if (pool.length === 0) {
+		// Late-game fallback: no hidden prizes left to swap with
+		removeTile(state, tileIdx);
+		pushEvent(
+			state,
+			'landmine',
+			`Not actionable right now — dodged it!`,
+			now,
+			mineTile.icon,
+			undefined,
+			{ ...cardMeta, actorPlayerId: playerId }
+		);
+		return;
+	}
+
+	const swapIdx = pool[Math.floor(rng() * pool.length)];
+	const prizeSecret = secretBoard[swapIdx];
+
+	secretBoard[tileIdx] = { ...prizeSecret, index: tileIdx };
+	secretBoard[swapIdx] = { ...mineTile, index: swapIdx };
+	hideTile(state, tileIdx);
+
+	pushEvent(
+		state,
+		'landmine',
+		`Not actionable right now — swapped with an undiscovered Prize card! Tile #${tileIdx + 1} is now guaranteed to be a Prize!`,
+		now,
+		mineTile.icon,
+		[tileIdx],
+		{ ...cardMeta, actorPlayerId: playerId, boardWide: true }
+	);
+}
+
+/**
+ * Executes a Landmine effect immediately against the active player/board.
+ * Removes the tile once resolved, OR swaps it back into the board with an undiscovered Prize
+ * if a prize-moving landmine isn't actionable yet.
+ * @param {GameState} state
+ * @param {SecretTile[]} secretBoard
+ * @param {SecretTile} mineTile
+ * @param {string} playerId
+ * @param {number | null} priorFlipIndex
  * @param {number} now
  * @param {() => number} rng
  */
-function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
+function executeLandmine(state, secretBoard, mineTile, playerId, priorFlipIndex, now, rng) {
 	const player = state.players[playerId];
 	const effect = mineTile.effect;
 	const cardMeta = {
@@ -453,6 +520,7 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 		const rightId = state.turnOrder[(idx + 1) % state.turnOrder.length];
 		const rightPlayer = state.players[rightId];
 		if (player.prizeBadges > 0 && rightPlayer && rightId !== playerId) {
+			removeTile(state, mineTile.index);
 			player.prizeBadges -= 1;
 			rightPlayer.prizeBadges += 1;
 			pushEvent(
@@ -465,14 +533,15 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				{ ...cardMeta, actorPlayerId: playerId, targetPlayerId: rightId }
 			);
 		} else {
-			pushEvent(
+			swapNonActionableLandmineWithPrize(
 				state,
-				'landmine',
-				`${player.name} has 0 Prize Badges to pass—dodged it!`,
+				secretBoard,
+				mineTile,
+				playerId,
+				priorFlipIndex,
 				now,
-				mineTile.icon,
-				undefined,
-				{ ...cardMeta, actorPlayerId: playerId }
+				rng,
+				cardMeta
 			);
 		}
 		return;
@@ -483,16 +552,18 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 		const maxBadges = Math.max(...allPlayers.map((p) => p.prizeBadges));
 		const leaders = allPlayers.filter((p) => p.prizeBadges === maxBadges && p.id !== playerId);
 		if (maxBadges === 0 || leaders.length === 0) {
-			pushEvent(
+			swapNonActionableLandmineWithPrize(
 				state,
-				'landmine',
-				`No other leader to swap with—${player.name} keeps their ${player.prizeBadges} Prize Badge${player.prizeBadges === 1 ? '' : 's'}!`,
+				secretBoard,
+				mineTile,
+				playerId,
+				priorFlipIndex,
 				now,
-				mineTile.icon,
-				undefined,
-				{ ...cardMeta, actorPlayerId: playerId }
+				rng,
+				cardMeta
 			);
 		} else {
+			removeTile(state, mineTile.index);
 			const chosenLeader = leaders[Math.floor(rng() * leaders.length)];
 			const tmp = player.prizeBadges;
 			player.prizeBadges = chosenLeader.prizeBadges;
@@ -511,6 +582,7 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 	}
 
 	if (effect === 'SHUFFLE_4_UNFLIPPED') {
+		removeTile(state, mineTile.index);
 		const hiddenIndices = state.tiles
 			.filter((t) => t.state === 'hidden')
 			.map((t) => t.index);
@@ -550,6 +622,7 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 	}
 
 	if (effect === 'LOSE_NEXT_TURN') {
+		removeTile(state, mineTile.index);
 		player.skipNextTurn = true;
 		pushEvent(
 			state,
@@ -662,12 +735,11 @@ export function flipTile(
 			return { state, secretBoard };
 		}
 
-		// No Mulligan: execute immediately
-		removeTile(state, tileIndex);
+		// No Mulligan: execute immediately (executeLandmine removes OR swaps back if not actionable)
 		if (priorFlipIndex !== null) {
 			hideTile(state, priorFlipIndex);
 		}
-		executeLandmine(state, secretBoard, secret, playerId, now, rng);
+		executeLandmine(state, secretBoard, secret, playerId, priorFlipIndex, now, rng);
 		advanceTurn(state, now);
 		return { state, secretBoard };
 	}
@@ -961,11 +1033,10 @@ export function resolveMulligan(
 	// Decision === 'accept' (save Mulligan)
 	if (pending.reason === 'landmine' && pending.landmineIndex !== null) {
 		const mineSecret = secretBoard[pending.landmineIndex];
-		removeTile(state, pending.landmineIndex);
 		if (pending.priorFlipIndex !== null) {
 			hideTile(state, pending.priorFlipIndex);
 		}
-		executeLandmine(state, secretBoard, mineSecret, playerId, now, rng);
+		executeLandmine(state, secretBoard, mineSecret, playerId, pending.priorFlipIndex, now, rng);
 		advanceTurn(state, now);
 		return { state, secretBoard };
 	}

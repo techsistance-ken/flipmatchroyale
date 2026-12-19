@@ -226,6 +226,40 @@ describe('Flip Match Royale 38-tile Engine', () => {
 		expect(state.activePlayerId).toBe(secondId);
 	});
 
+	it('swaps non-actionable prize Landmines with an undiscovered Prize tile so that spot becomes safe', () => {
+		let { state, secretBoard } = setupThreePlayerGame();
+		const [firstId, secondId] = state.turnOrder;
+		// Everyone starts with 0 badges -> PASS_PRIZE_RIGHT and TRADE_WITH_LEADER are not actionable!
+
+		const passMine = /** @type {import('./types.js').SecretTile} */ (
+			secretBoard.find((t) => t.kind === 'landmine' && t.effect === 'PASS_PRIZE_RIGHT')
+		);
+		const origIdx = passMine.index;
+		({ state, secretBoard } = flipTile(state, secretBoard, firstId, origIdx, 3000, makeRng(11)));
+
+		// Original spot is hidden again and NOW holds a guaranteed Prize card!
+		expect(state.tiles[origIdx].state).toBe('hidden');
+		expect(state.tiles[origIdx].payload).toBeNull();
+		expect(secretBoard[origIdx].kind).toBe('prize');
+		// The landmine moved elsewhere and is still alive on the board!
+		const relocatedMine = secretBoard.find((t) => t.id === passMine.id);
+		expect(relocatedMine).toBeTruthy();
+		expect(relocatedMine?.index).not.toBe(origIdx);
+		expect(state.eventLog[0].cardTitle).toBe(passMine.label);
+		expect(state.eventLog[0].message).toContain(`Tile #${origIdx + 1}`);
+		expect(state.activePlayerId).toBe(secondId);
+
+		// Same for TRADE_WITH_LEADER when nobody has prizes yet
+		const tradeMine = /** @type {import('./types.js').SecretTile} */ (
+			secretBoard.find((t) => t.kind === 'landmine' && t.effect === 'TRADE_WITH_LEADER')
+		);
+		const tradeOrigIdx = tradeMine.index;
+		({ state, secretBoard } = flipTile(state, secretBoard, secondId, tradeOrigIdx, 3100, makeRng(12)));
+		expect(state.tiles[tradeOrigIdx].state).toBe('hidden');
+		expect(secretBoard[tradeOrigIdx].kind).toBe('prize');
+		expect(secretBoard.find((t) => t.id === tradeMine.id)?.index).not.toBe(tradeOrigIdx);
+	});
+
 	it('Start Over (> 3 prize pairs remaining): opens 10s BLOCK IT! window and executes full hard reset if unblocked', () => {
 		let { state, secretBoard } = setupThreePlayerGame();
 		const active = /** @type {string} */ (state.activePlayerId);
