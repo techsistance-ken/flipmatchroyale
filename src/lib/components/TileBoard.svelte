@@ -14,6 +14,7 @@
 	 *   tvFit?: boolean,
 	 *   fx3d?: boolean,
 	 *   selectedIndex?: number | null,
+	 *   pendingIndex?: number | null,
 	 *   highlightedIndices?: number[],
 	 *   onFlip: (index: number) => void
 	 * }}
@@ -27,6 +28,7 @@
 		tvFit = false,
 		fx3d = true,
 		selectedIndex = null,
+		pendingIndex = null,
 		highlightedIndices = [],
 		onFlip
 	} = $props();
@@ -88,7 +90,8 @@
 		{@const isFlipped = tile.state === 'flipped'}
 		{@const isRevealed = isFlipped || isMatched}
 		{@const isHighlighted = highlightSet.has(tile.index)}
-		{@const isArmed = isHidden && selectedIndex === tile.index}
+		{@const isPending = isHidden && pendingIndex === tile.index}
+		{@const isArmed = isHidden && !isPending && selectedIndex === tile.index}
 		{@const clickable = isHidden && canFlip && !busy}
 		{@const faceKind = isRevealed ? tile.kind : (lastFace[tile.index]?.kind ?? null)}
 		{@const facePayload = isRevealed ? tile.payload : (lastFace[tile.index]?.payload ?? null)}
@@ -119,6 +122,8 @@
 					<div class="tile-scene h-full w-full">
 						<div
 							class="tile-inner h-full w-full
+								{compact ? 'tile-inner-fast' : ''}
+								{isPending ? 'tile-pending-flip' : ''}
 								{isRevealed ? 'is-revealed' : ''}
 								{isMatched ? 'tile-matched-pop' : ''}
 								{clickable ? 'tile-hoverable' : ''}"
@@ -127,11 +132,13 @@
 							<div
 								class="tile-face tile-back flex flex-col items-center justify-center rounded-xl border-2 text-center
 									{compact ? 'p-1' : tvFit ? 'p-1 xl:p-2' : 'p-2'}
-									{isArmed
-										? 'scale-105 border-yellow-300 bg-gradient-to-br from-amber-500 via-rose-600 to-red-800 text-white shadow-lg ring-4 ring-yellow-300/80'
-										: clickable
-											? 'border-amber-400/60 bg-gradient-to-br from-rose-700 via-rose-800 to-red-950 text-amber-100 shadow-md group-hover:border-amber-300'
-											: 'border-amber-500/25 bg-gradient-to-br from-rose-900/85 to-red-950/90 text-amber-200/70'}
+									{isPending
+										? 'border-emerald-300 bg-gradient-to-br from-emerald-500 via-amber-500 to-rose-600 text-white shadow-lg ring-4 ring-emerald-300/80'
+										: isArmed
+											? 'scale-105 border-yellow-300 bg-gradient-to-br from-amber-500 via-rose-600 to-red-800 text-white shadow-lg ring-4 ring-yellow-300/80'
+											: clickable
+												? 'border-amber-400/60 bg-gradient-to-br from-rose-700 via-rose-800 to-red-950 text-amber-100 shadow-md group-hover:border-amber-300'
+												: 'border-amber-500/25 bg-gradient-to-br from-rose-900/85 to-red-950/90 text-amber-200/70'}
 									{isHighlighted ? 'ring-2 ring-sky-400' : ''}"
 							>
 								<span
@@ -139,11 +146,13 @@
 										? 'text-[10px]'
 										: tvFit
 											? 'text-[10px] xl:text-xs'
-											: 'text-xs'} {isArmed ? 'text-yellow-100' : 'text-amber-200/85'}"
+											: 'text-xs'} {isArmed || isPending ? 'text-yellow-100' : 'text-amber-200/85'}"
 								>
 									{tile.index + 1}
 								</span>
-								{#if isArmed}
+								{#if isPending}
+									<span class="animate-spin text-base" aria-hidden="true">✦</span>
+								{:else if isArmed}
 									<span class="text-xs font-black tracking-wide uppercase text-yellow-100">
 										TAP!
 									</span>
@@ -224,11 +233,13 @@
 					{isRemoved
 						? 'border-white/5 bg-black/20 opacity-20'
 						: isHidden
-							? isArmed
-								? 'cursor-pointer scale-105 border-yellow-300 bg-gradient-to-br from-amber-500 to-rose-700 text-white ring-4 ring-yellow-300/80'
-								: clickable
-									? 'cursor-pointer border-amber-400/50 bg-gradient-to-br from-rose-800 to-red-950 text-amber-100 hover:border-amber-300'
-									: 'cursor-default border-amber-500/25 bg-gradient-to-br from-rose-900/80 to-red-950/80 text-amber-200/70'
+							? isPending
+								? 'animate-pulse border-emerald-300 bg-gradient-to-br from-emerald-500 to-amber-500 text-white ring-4 ring-emerald-300/80'
+								: isArmed
+									? 'cursor-pointer scale-105 border-yellow-300 bg-gradient-to-br from-amber-500 to-rose-700 text-white ring-4 ring-yellow-300/80'
+									: clickable
+										? 'cursor-pointer border-amber-400/50 bg-gradient-to-br from-rose-800 to-red-950 text-amber-100 hover:border-amber-300'
+										: 'cursor-default border-amber-500/25 bg-gradient-to-br from-rose-900/80 to-red-950/80 text-amber-200/70'
 							: isMatched
 								? `${revealedStyle(tile.kind, tile.payload)} opacity-65 ring-1 ring-emerald-400/40`
 								: `${revealedStyle(tile.kind, tile.payload)} ring-2 ring-amber-300`}
@@ -240,11 +251,13 @@
 					<span
 						class="absolute top-1 left-1.5 font-mono font-bold {compact
 							? 'text-[10px]'
-							: 'text-xs'} {isArmed ? 'text-yellow-100' : 'text-amber-200/80'}"
+							: 'text-xs'} {isArmed || isPending ? 'text-yellow-100' : 'text-amber-200/80'}"
 					>
 						{tile.index + 1}
 					</span>
-					{#if isArmed}
+					{#if isPending}
+						<span class="animate-spin text-base" aria-hidden="true">✦</span>
+					{:else if isArmed}
 						<span class="text-xs font-black tracking-wide uppercase text-yellow-100">TAP!</span>
 					{:else}
 						<span class={compact ? 'text-lg' : 'text-2xl lg:text-3xl'} aria-hidden="true">
@@ -298,6 +311,14 @@
 		transform-style: preserve-3d;
 		transition: transform 720ms cubic-bezier(0.4, 0, 0.2, 1);
 		will-change: transform;
+	}
+
+	.tile-inner-fast {
+		transition-duration: 380ms;
+	}
+
+	.tile-pending-flip {
+		transform: rotateY(32deg) scale(1.06);
 	}
 
 	.tile-scene:hover .tile-hoverable:not(.is-revealed) {

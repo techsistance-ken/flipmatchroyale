@@ -37,6 +37,7 @@
 	let nowMs = $state(Date.now());
 	let fx3d = $state(true);
 	let armedTileIndex = $state(/** @type {number | null} */ (null));
+	let pendingFlipIndex = $state(/** @type {number | null} */ (null));
 	let alertBanner = $state(
 		/** @type {{ id: string, type: string, icon: string, title: string, message: string } | null} */ (
 			null
@@ -230,14 +231,18 @@
 		return () => clearTimeout(timer);
 	});
 
-	// Clear any armed tile selection if it's no longer your turn or that tile is no longer hidden
+	// Clear any armed/pending tile selection once it's no longer your turn or that tile is no longer hidden
 	$effect(() => {
 		if (!canFlipNow) {
 			armedTileIndex = null;
+			pendingFlipIndex = null;
 			return;
 		}
 		if (armedTileIndex !== null && game?.tiles[armedTileIndex]?.state !== 'hidden') {
 			armedTileIndex = null;
+		}
+		if (pendingFlipIndex !== null && game?.tiles[pendingFlipIndex]?.state !== 'hidden') {
+			pendingFlipIndex = null;
 		}
 	});
 
@@ -249,24 +254,35 @@
 	}
 
 	/**
-	 * Two-tap mobile protection: 1st tap highlights/arms the tile, 2nd tap on the same tile flips it.
+	 * Two-tap mobile protection: 1st tap highlights/arms the tile, 2nd tap on the same tile flips it immediately.
 	 * @param {number} index
 	 */
 	function handleFlip(index) {
-		if (!session || !canFlipNow) return;
+		if (!session || !canFlipNow || busy) return;
 		if (armedTileIndex !== index) {
 			armedTileIndex = index;
+			if (typeof navigator !== 'undefined' && navigator.vibrate) {
+				navigator.vibrate(10);
+			}
 			return;
 		}
 		confirmArmedFlip();
 	}
 
-	function confirmArmedFlip() {
-		if (!session || !canFlipNow || armedTileIndex === null) return;
+	async function confirmArmedFlip() {
+		if (!session || !canFlipNow || armedTileIndex === null || busy) return;
 		const index = armedTileIndex;
 		armedTileIndex = null;
+		pendingFlipIndex = index;
+		if (typeof navigator !== 'undefined' && navigator.vibrate) {
+			navigator.vibrate(20);
+		}
 		const auth = { playerId: session.playerId, playerToken: session.playerToken };
-		runAction(() => apiFlipTile(code, index, auth));
+		await runAction(() => apiFlipTile(code, index, auth));
+		// Fallback clear in case the request errored (normally cleared when onSnapshot reveals the tile)
+		if (feedbackError) {
+			pendingFlipIndex = null;
+		}
 	}
 
 	/** @param {PowerUpType} type */
@@ -423,25 +439,59 @@
 					<p class="mt-2 text-xs text-white/60">Check the Host TV for the final prize podium.</p>
 				</section>
 			{:else}
-				<!-- Turn Status Banner -->
+				<!-- Fixed-height Action / Turn Status Bar (NEVER shifts the tile grid below!) -->
 				<div
-					class="rounded-2xl border px-4 py-3 text-center font-black
-						{isMyTurn
-							? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 shadow-lg shadow-emerald-950/40'
-							: 'border-white/15 bg-slate-950/60 text-white/80'}"
+					class="flex h-14 items-center justify-between gap-2 rounded-2xl border px-3.5 transition-colors
+						{pendingFlipIndex !== null
+							? 'border-emerald-300 bg-emerald-500/30 text-emerald-50'
+							: armedTileIndex !== null && canFlipNow
+								? 'border-yellow-300 bg-amber-500/25 text-yellow-50'
+								: isMyTurn
+									? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 shadow-lg shadow-emerald-950/40'
+									: 'border-white/15 bg-slate-950/60 text-white/80'}"
 				>
-					{#if game.status === 'challenge_pending'}
-						🎤 Challenge in progress on the Host TV!
-					{:else if isMyTurn}
-						{#if game.turnPhase === 'flip_1'}
-							🌟 YOUR TURN — Tap Tile 1 of 2!
-						{:else if game.turnPhase === 'flip_2'}
-							🌟 YOUR TURN — Tap Tile 2 of 2!
-						{:else}
-							🔄 Mismatch — flipping back…
-						{/if}
+					{#if pendingFlipIndex !== null}
+						<div class="flex w-full items-center justify-center gap-2 text-sm font-black">
+							<span class="animate-spin">✦</span>
+							<span>Flipping Tile #{pendingFlipIndex + 1}…</span>
+						</div>
+					{:else if armedTileIndex !== null && canFlipNow}
+						<span class="truncate text-sm font-black text-yellow-100">
+							Tile #{armedTileIndex + 1} aimed
+						</span>
+						<div class="flex shrink-0 items-center gap-2">
+							<button
+								type="button"
+								onclick={() => (armedTileIndex = null)}
+								class="cursor-pointer rounded-xl border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white/85"
+							>
+								Cancel
+							</button>
+							<button
+								type="button"
+								disabled={busy}
+								onclick={confirmArmedFlip}
+								class="cursor-pointer rounded-xl bg-yellow-300 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow active:scale-95 disabled:opacity-50"
+							>
+								Flip #{armedTileIndex + 1}!
+							</button>
+						</div>
 					{:else}
-						Waiting for <span class="text-amber-300">{activePlayer?.name ?? 'next player'}</span>…
+						<div class="w-full text-center text-sm font-black">
+							{#if game.status === 'challenge_pending'}
+								🎤 Challenge in progress!
+							{:else if isMyTurn}
+								{#if game.turnPhase === 'flip_1'}
+									🌟 YOUR TURN — Tap Tile 1 of 2!
+								{:else if game.turnPhase === 'flip_2'}
+									🌟 YOUR TURN — Tap Tile 2 of 2!
+								{:else}
+									🔄 Mismatch — flipping back…
+								{/if}
+							{:else}
+								Waiting for <span class="text-amber-300">{activePlayer?.name ?? 'next player'}</span>…
+							{/if}
+						</div>
 					{/if}
 				</div>
 
@@ -452,31 +502,6 @@
 						<span>{game.remainingPrizePairs} Prize Pairs left</span>
 					</div>
 
-					{#if armedTileIndex !== null && canFlipNow}
-						<div class="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-yellow-300/70 bg-amber-500/20 px-3 py-2">
-							<span class="text-xs font-extrabold text-yellow-100">
-								Tile #{armedTileIndex + 1} selected
-							</span>
-							<div class="flex items-center gap-2">
-								<button
-									type="button"
-									onclick={() => (armedTileIndex = null)}
-									class="cursor-pointer rounded-xl border border-white/20 bg-white/10 px-2.5 py-1.5 text-xs font-bold text-white/80"
-								>
-									Cancel
-								</button>
-								<button
-									type="button"
-									disabled={busy}
-									onclick={confirmArmedFlip}
-									class="cursor-pointer rounded-xl bg-yellow-300 px-3.5 py-1.5 text-xs font-black text-slate-950 shadow disabled:opacity-50"
-								>
-									{busy ? 'Flipping…' : `Flip #${armedTileIndex + 1}!`}
-								</button>
-							</div>
-						</div>
-					{/if}
-
 					<TileBoard
 						tiles={game.tiles}
 						{pack}
@@ -485,6 +510,7 @@
 						{busy}
 						compact={true}
 						selectedIndex={armedTileIndex}
+						pendingIndex={pendingFlipIndex}
 						onFlip={handleFlip}
 					/>
 				</section>
