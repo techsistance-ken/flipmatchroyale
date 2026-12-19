@@ -39,7 +39,7 @@
 	let armedTileIndex = $state(/** @type {number | null} */ (null));
 	let pendingFlipIndex = $state(/** @type {number | null} */ (null));
 	let alertBanner = $state(
-		/** @type {{ id: string, type: string, icon: string, title: string, message: string, extraNote?: string } | null} */ (
+		/** @type {{ id: string, type: string, icon: string, title: string, message: string, extraNote?: string, isModal: boolean } | null} */ (
 			null
 		)
 	);
@@ -229,31 +229,60 @@
 			(e) => e.id !== primary.id && (e.type === 'extra_turn_used' || e.type === 'turn_skipped')
 		);
 
-		const titles = /** @type {Record<string, string>} */ ({
-			landmine: 'LANDMINE TRIGGERED!',
-			challenge_success: 'POWER-UP EARNED!',
-			challenge_fail: 'CHALLENGE MISSED',
-			mystery_prize: 'MYSTERY PRIZE!',
-			start_over_blocked: 'START OVER BLOCKED!',
-			hard_reset: 'BOARD HARD RESET!',
-			mulligan_used: 'MULLIGAN USED!',
-			powerup_steal: 'PRIZE STOLEN!',
-			turn_skipped: 'TURN SKIPPED!',
-			extra_turn_used: 'EXTRA TURN!'
-		});
+		const myId = session?.playerId ?? null;
+		const isActorMe = Boolean(myId && primary.actorPlayerId === myId);
+		const isTargetMe = Boolean(myId && primary.targetPlayerId === myId);
+		const isBoardWide =
+			Boolean(primary.boardWide) ||
+			primary.type === 'hard_reset' ||
+			primary.type === 'start_over_blocked';
+
+		// Centered modal ONLY when it involves YOU directly or affects the entire board.
+		// Everything happening to someone else shows as a compact top spectator toast!
+		const isModal = isActorMe || isTargetMe || isBoardWide;
+
+		/** @param {string} type */
+		function personalizedTitle(type) {
+			if (type === 'challenge_success') {
+				return isActorMe ? '🎉 YOU EARNED A POWER-UP!' : 'POWER-UP AWARDED';
+			}
+			if (type === 'challenge_fail') {
+				return isActorMe ? 'CHALLENGE MISSED' : 'CHALLENGE MISSED';
+			}
+			if (type === 'landmine') {
+				if (isActorMe) return '💥 YOU HIT A LANDMINE!';
+				if (isTargetMe) return '💥 LANDMINE HIT YOU!';
+				return isBoardWide ? '🌪️ BOARD SCRAMBLED!' : 'LANDMINE TRIGGERED';
+			}
+			if (type === 'powerup_steal') {
+				if (isTargetMe) return '🦝 YOUR PRIZE WAS STOLEN!';
+				if (isActorMe) return '🦝 PRIZE STOLEN!';
+				return 'PRIZE STOLEN';
+			}
+			if (type === 'mystery_prize') {
+				return isActorMe ? '✨ YOU WON A MYSTERY PRIZE!' : '✨ MYSTERY PRIZE!';
+			}
+			if (type === 'start_over_blocked') return '🛡️ START OVER BLOCKED!';
+			if (type === 'hard_reset') return '💥 BOARD HARD RESET!';
+			if (type === 'mulligan_used') return isActorMe ? '🍀 MULLIGAN USED!' : 'MULLIGAN USED';
+			if (type === 'turn_skipped') return isActorMe ? '🧊 YOUR TURN WAS SKIPPED!' : 'TURN SKIPPED';
+			if (type === 'extra_turn_used') return isActorMe ? '⚡ YOUR EXTRA TURN!' : 'EXTRA TURN';
+			return 'GAME UPDATE';
+		}
 
 		const bannerId = primary.id;
 		alertBanner = {
 			id: bannerId,
 			type: primary.type,
 			icon: primary.icon ?? '✨',
-			title: titles[primary.type] ?? 'CHAOS ALERT!',
+			title: personalizedTitle(primary.type),
 			message: primary.message,
-			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined
+			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined,
+			isModal
 		};
 		const timer = setTimeout(() => {
 			if (alertBanner?.id === bannerId) alertBanner = null;
-		}, 4800);
+		}, isModal ? 4800 : 3400);
 		return () => clearTimeout(timer);
 	});
 
@@ -634,34 +663,51 @@
 			</div>
 		{/if}
 
-		<!-- DRAMATIC EVENT POPUP MODAL (LANDMINE / POWER-UP EARNED / RESET / EXTRA TURN) -->
+		<!-- PERSONALIZED EVENT POPUP: centered modal for YOUR / board-wide events, compact toast for others -->
 		{#if alertBanner && game.status !== 'block_window' && game.status !== 'challenge_pending' && game.status !== 'mulligan_pending'}
-			<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]">
+			{#if alertBanner.isModal}
+				<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]">
+					<button
+						type="button"
+						onclick={() => (alertBanner = null)}
+						class="w-full max-w-sm cursor-pointer rounded-3xl border-2 p-6 text-center shadow-2xl
+							{alertBanner.type === 'landmine' || alertBanner.type === 'hard_reset' || alertBanner.type === 'powerup_steal'
+								? 'border-rose-400 bg-rose-950/95 text-rose-50 ring-4 ring-rose-500/30'
+								: alertBanner.type === 'challenge_success' || alertBanner.type === 'mystery_prize'
+									? 'border-emerald-400 bg-emerald-950/95 text-emerald-50 ring-4 ring-emerald-500/30'
+									: 'border-amber-400 bg-slate-950/95 text-amber-50 ring-4 ring-amber-400/25'}"
+					>
+						<div class="text-5xl">{alertBanner.icon}</div>
+						<div class="mt-2 text-xs font-black tracking-widest uppercase opacity-85">
+							{alertBanner.title}
+						</div>
+						<div class="mt-2 text-lg leading-snug font-black">{alertBanner.message}</div>
+						{#if alertBanner.extraNote}
+							<div class="mt-3 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-extrabold text-amber-200">
+								{alertBanner.extraNote}
+							</div>
+						{/if}
+						<div class="mt-4 text-[11px] font-bold tracking-wider uppercase opacity-60">
+							Tap to dismiss
+						</div>
+					</button>
+				</div>
+			{:else}
 				<button
 					type="button"
 					onclick={() => (alertBanner = null)}
-					class="w-full max-w-sm cursor-pointer rounded-3xl border-2 p-6 text-center shadow-2xl
-						{alertBanner.type === 'landmine' || alertBanner.type === 'hard_reset'
-							? 'border-rose-400 bg-rose-950/95 text-rose-50 ring-4 ring-rose-500/30'
-							: alertBanner.type === 'challenge_success' || alertBanner.type === 'mystery_prize'
-								? 'border-emerald-400 bg-emerald-950/95 text-emerald-50 ring-4 ring-emerald-500/30'
-								: 'border-amber-400 bg-slate-950/95 text-amber-50 ring-4 ring-amber-400/25'}"
+					class="fixed inset-x-3 top-16 z-40 mx-auto flex max-w-md cursor-pointer items-center gap-2.5 rounded-2xl border border-white/25 bg-slate-950/95 px-3.5 py-2.5 text-left text-white shadow-xl backdrop-blur-md"
 				>
-					<div class="text-5xl">{alertBanner.icon}</div>
-					<div class="mt-2 text-xs font-black tracking-widest uppercase opacity-85">
-						{alertBanner.title}
-					</div>
-					<div class="mt-2 text-lg leading-snug font-black">{alertBanner.message}</div>
-					{#if alertBanner.extraNote}
-						<div class="mt-3 rounded-xl bg-amber-400/20 px-3 py-2 text-xs font-extrabold text-amber-200">
-							{alertBanner.extraNote}
+					<span class="text-2xl">{alertBanner.icon}</span>
+					<div class="min-w-0 flex-1">
+						<div class="text-[10px] font-black tracking-widest text-amber-300 uppercase">
+							{alertBanner.title}
 						</div>
-					{/if}
-					<div class="mt-4 text-[11px] font-bold tracking-wider uppercase opacity-60">
-						Tap to dismiss
+						<div class="text-xs leading-snug font-semibold text-white/90">{alertBanner.message}</div>
 					</div>
+					<span class="text-xs opacity-50">✕</span>
 				</button>
-			</div>
+			{/if}
 		{/if}
 
 		<!-- MODAL 1: STEAL A PRIZE TARGET PICKER -->

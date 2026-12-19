@@ -101,6 +101,9 @@
  * @property {string} type
  * @property {string} message
  * @property {string} [icon]
+ * @property {string} [actorPlayerId]
+ * @property {string} [targetPlayerId]
+ * @property {boolean} [boardWide]
  * @property {number[]} [affectedTiles]
  * @property {number} at
  */

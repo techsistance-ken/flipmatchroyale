@@ -203,14 +203,18 @@ function clonePair(state, secretBoard) {
  * @param {number} now
  * @param {string} [icon]
  * @param {number[]} [affectedTiles]
+ * @param {{ actorPlayerId?: string, targetPlayerId?: string, boardWide?: boolean }} [meta]
  */
-function pushEvent(state, type, message, now, icon = '✨', affectedTiles = undefined) {
+function pushEvent(state, type, message, now, icon = '✨', affectedTiles = undefined, meta = undefined) {
 	const id = `${now}-${state.eventLog.length + 1}-${Math.floor(Math.random() * 1000)}`;
 	/** @type {import('./types.js').GameEvent} */
 	const entry = { id, type, message, icon, at: now };
 	if (affectedTiles && affectedTiles.length > 0) {
 		entry.affectedTiles = affectedTiles;
 	}
+	if (meta?.actorPlayerId) entry.actorPlayerId = meta.actorPlayerId;
+	if (meta?.targetPlayerId) entry.targetPlayerId = meta.targetPlayerId;
+	if (meta?.boardWide) entry.boardWide = true;
 	state.eventLog = [entry, ...state.eventLog].slice(0, MAX_EVENT_LOG);
 }
 
@@ -360,7 +364,9 @@ function advanceTurn(state, now) {
 			'extra_turn_used',
 			`${state.players[currentId].name} takes their Extra Turn!`,
 			now,
-			'⚡'
+			'⚡',
+			undefined,
+			{ actorPlayerId: currentId }
 		);
 		return;
 	}
@@ -382,7 +388,9 @@ function advanceTurn(state, now) {
 				'turn_skipped',
 				`${candidate.name} was frozen and loses this turn!`,
 				now,
-				'🧊'
+				'🧊',
+				undefined,
+				{ actorPlayerId: candidateId }
 			);
 			continue;
 		}
@@ -446,7 +454,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				'landmine',
 				`${mineTile.label}: ${player.name} passes 1 Prize Badge to ${rightPlayer.name}!`,
 				now,
-				mineTile.icon
+				mineTile.icon,
+				undefined,
+				{ actorPlayerId: playerId, targetPlayerId: rightId }
 			);
 		} else {
 			pushEvent(
@@ -454,7 +464,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				'landmine',
 				`${mineTile.label}: ${player.name} had no Prize Badges to pass—dodged it!`,
 				now,
-				mineTile.icon
+				mineTile.icon,
+				undefined,
+				{ actorPlayerId: playerId }
 			);
 		}
 		return;
@@ -470,7 +482,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				'landmine',
 				`${mineTile.label}: No other leader to swap with—${player.name} keeps their badges!`,
 				now,
-				mineTile.icon
+				mineTile.icon,
+				undefined,
+				{ actorPlayerId: playerId }
 			);
 		} else {
 			const chosenLeader = leaders[Math.floor(rng() * leaders.length)];
@@ -482,7 +496,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				'landmine',
 				`${mineTile.label}: ${player.name} swaps Prize Badges with ${chosenLeader.name}! (${player.name}: ${player.prizeBadges}, ${chosenLeader.name}: ${chosenLeader.prizeBadges})`,
 				now,
-				mineTile.icon
+				mineTile.icon,
+				undefined,
+				{ actorPlayerId: playerId, targetPlayerId: chosenLeader.id }
 			);
 		}
 		return;
@@ -509,7 +525,8 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				`${mineTile.label}: ${picked.length} unflipped tiles just got scrambled!`,
 				now,
 				mineTile.icon,
-				picked
+				picked,
+				{ actorPlayerId: playerId, boardWide: true }
 			);
 		} else {
 			pushEvent(
@@ -517,7 +534,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 				'landmine',
 				`${mineTile.label}: Not enough unflipped tiles left to scramble!`,
 				now,
-				mineTile.icon
+				mineTile.icon,
+				undefined,
+				{ actorPlayerId: playerId }
 			);
 		}
 		return;
@@ -530,7 +549,9 @@ function executeLandmine(state, secretBoard, mineTile, playerId, now, rng) {
 			'landmine',
 			`${mineTile.label}: ${player.name} is snowed in and will lose their next turn!`,
 			now,
-			mineTile.icon
+			mineTile.icon,
+			undefined,
+			{ actorPlayerId: playerId }
 		);
 	}
 }
@@ -719,7 +740,8 @@ export function flipTile(
 			`${player.name} matched Start Over with <= 3 Prize Pairs left—Mystery Prize (+1 ${pack.ui.prizeBadgeSingular})!`,
 			now,
 			pack.startOver.mysteryPrizeIcon,
-			[firstIndex, tileIndex]
+			[firstIndex, tileIndex],
+			{ actorPlayerId: playerId, boardWide: true }
 		);
 		advanceTurn(state, now);
 		return { state, secretBoard };
@@ -819,14 +841,17 @@ export function resolveChallenge(currentState, outcome, now = Date.now(), rng = 
 		const awarded = pool[Math.floor(rng() * pool.length)];
 		player.stocking.push(awarded);
 		const powerUpMeta = pack.powerUps[awarded];
+		const inventoryNoun = pack.ui.inventoryLabel.replace(/^your\s+/i, '');
 		state.selectedTileIndices = [];
 		state.turnPhase = 'flip_1';
 		pushEvent(
 			state,
 			'challenge_success',
-			`${player.name} nailed "${pending.title}" and earned ${powerUpMeta.name} for ${pack.ui.inventoryLabel}!`,
+			`${player.name} nailed "${pending.title}" and earned ${powerUpMeta.name} for their ${inventoryNoun}!`,
 			now,
-			powerUpMeta.icon
+			powerUpMeta.icon,
+			undefined,
+			{ actorPlayerId: pending.playerId }
 		);
 	} else {
 		pushEvent(
@@ -834,7 +859,9 @@ export function resolveChallenge(currentState, outcome, now = Date.now(), rng = 
 			'challenge_fail',
 			`${player.name} missed "${pending.title}" — turn ends!`,
 			now,
-			'💨'
+			'💨',
+			undefined,
+			{ actorPlayerId: pending.playerId }
 		);
 		advanceTurn(state, now);
 	}
@@ -993,7 +1020,9 @@ export function usePowerUp(currentState, playerId, powerUpType, opts = {}) {
 			'start_over_blocked',
 			`${player.name} slammed BLOCK IT! Start Over is cancelled and removed!`,
 			now,
-			'🛡️'
+			'🛡️',
+			undefined,
+			{ actorPlayerId: playerId, boardWide: true }
 		);
 		advanceTurn(state, now);
 		return state;
@@ -1041,7 +1070,9 @@ export function usePowerUp(currentState, playerId, powerUpType, opts = {}) {
 			'powerup_steal',
 			`${player.name} used Steal a Prize on ${target.name} (+1 Prize Badge)!`,
 			now,
-			'🦝'
+			'🦝',
+			undefined,
+			{ actorPlayerId: playerId, targetPlayerId: targetId }
 		);
 		return state;
 	}
@@ -1116,7 +1147,9 @@ export function resolveBlockWindow(
 		'hard_reset',
 		`${pack.ui.blockWindowTitle} Unblocked! All 36 tiles reshuffled, Prize Badges reset to 0, and Start Over is permanently removed!`,
 		now,
-		pack.startOver.icon
+		pack.startOver.icon,
+		undefined,
+		{ boardWide: true }
 	);
 
 	advanceTurn(state, now);
