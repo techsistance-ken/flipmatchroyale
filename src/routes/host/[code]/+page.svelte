@@ -638,7 +638,7 @@
 					<p class="mt-2 text-base text-sky-100/85">{game.pendingMulligan.description}</p>
 					<p class="mt-4 rounded-xl bg-sky-500/15 px-4 py-3 text-sm font-bold text-sky-200">
 						Waiting for {mPlayer?.name ?? 'Player'} to decide on their phone whether to spend a
-						Mulligan 🛡️…
+						Mulligan {pack.powerUps.mulligan.icon}…
 					</p>
 
 					{#if hostToken}
@@ -649,7 +649,7 @@
 								onclick={() => hostToken && runHost(() => apiResolveMulligan(code, 'use', { hostToken }))}
 								class="cursor-pointer rounded-xl bg-sky-400 px-4 py-2.5 text-sm font-black text-slate-950"
 							>
-								Host Proxy: Use Mulligan 🛡️
+								Host Proxy: Use Mulligan {pack.powerUps.mulligan.icon}
 							</button>
 							<button
 								type="button"
@@ -700,7 +700,7 @@
 							<div class="mt-2 flex flex-wrap justify-center gap-2">
 								{#each eligibleBlockers as defender (defender.id)}
 									<span class="rounded-full bg-amber-400 px-3 py-1 font-black text-slate-950">
-										🚫 {defender.name} ({defender.prizeBadges} {pack.ui.prizeBadgeIcon})
+										{pack.powerUps.block_start_over.icon} {defender.name} ({defender.prizeBadges} {pack.ui.prizeBadgeIcon})
 									</span>
 								{/each}
 							</div>

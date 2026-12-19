@@ -629,7 +629,7 @@ export function flipTile(
 				'mulligan_prompt',
 				`${player.name} hit ${secret.label}! Use a Mulligan to negate it?`,
 				now,
-				'🛡️',
+				pack.powerUps.mulligan.icon,
 				[tileIndex]
 			);
 			return { state, secretBoard };
@@ -737,14 +737,14 @@ export function flipTile(
 			priorFlipIndex: firstIndex,
 			title: 'Mismatch!',
 			description: 'Use a Mulligan to retry your turn without passing?',
-			icon: '🛡️'
+			icon: pack.powerUps.mulligan.icon
 		};
 		pushEvent(
 			state,
 			'mulligan_prompt',
 			`${player.name} missed the match—use a Mulligan to retry?`,
 			now,
-			'🛡️',
+			pack.powerUps.mulligan.icon,
 			[firstIndex, tileIndex]
 		);
 		return { state, secretBoard };
@@ -903,7 +903,7 @@ export function resolveMulligan(
 				'mulligan_used',
 				`${player.name} used a Mulligan to disarm ${pending.title}!`,
 				now,
-				'🛡️',
+				'🍀',
 				[pending.landmineIndex]
 			);
 			return { state, secretBoard };
@@ -920,7 +920,7 @@ export function resolveMulligan(
 			'mulligan_used',
 			`${player.name} used a Mulligan to retry their mismatch!`,
 			now,
-			'🛡️'
+			'🍀'
 		);
 		return { state, secretBoard };
 	}
@@ -994,7 +994,7 @@ export function usePowerUp(currentState, playerId, powerUpType, opts = {}) {
 			'start_over_blocked',
 			`${player.name} slammed BLOCK IT! Start Over is cancelled and removed!`,
 			now,
-			'🚫'
+			'🛡️'
 		);
 		advanceTurn(state, now);
 		return state;

@@ -145,13 +145,13 @@
 			"description": "Snatch 1 Prize Badge from any opponent who has at least one."
 		},
 		"mulligan": {
-			"icon": "🛡️",
+			"icon": "🍀",
 			"name": "Mulligan",
 			"shortName": "Mulligan",
 			"description": "Negate a 1st- or 2nd-flip Landmine or retry a mismatch without ending your turn."
 		},
 		"block_start_over": {
-			"icon": "🚫",
+			"icon": "🛡️",
 			"name": "Block Start Over",
 			"shortName": "Block Reset",
 			"description": "Hit BLOCK IT! during the 10-second Start Over window to save everyone's prizes (requires 1+ Prize Badges)."

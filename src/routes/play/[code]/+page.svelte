@@ -652,7 +652,7 @@
 							onclick={() => runAction(() => apiResolveMulligan(code, 'use', currentAuth))}
 							class="w-full cursor-pointer rounded-2xl bg-sky-400 px-5 py-4 text-lg font-black text-slate-950 shadow-lg disabled:opacity-50"
 						>
-							{busy ? 'Using Mulligan…' : '🛡️ Use Mulligan!'}
+							{busy ? 'Using Mulligan…' : `${pack.powerUps.mulligan.icon} Use Mulligan!`}
 						</button>
 						<button
 							type="button"
@@ -690,7 +690,7 @@
 								runAction(() => apiUsePowerUp(code, 'block_start_over', null, currentAuth))}
 							class="mt-5 w-full animate-pulse cursor-pointer rounded-2xl bg-gradient-to-r from-red-500 via-rose-500 to-amber-500 px-6 py-6 text-3xl font-black tracking-wider text-white shadow-2xl ring-4 ring-amber-300 active:scale-95 disabled:opacity-50"
 						>
-							{busy ? 'BLOCKING…' : `🚫 ${pack.ui.blockWindowCta}`}
+							{busy ? 'BLOCKING…' : `${pack.powerUps.block_start_over.icon} ${pack.ui.blockWindowCta}`}
 						</button>
 					{:else}
 						<p class="mt-4 rounded-2xl bg-white/10 p-4 text-sm text-red-100/85">
