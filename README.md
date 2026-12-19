@@ -32,7 +32,7 @@ Every game starts with **38 face-down tiles** on the Host TV:
 
 ## Architecture
 
-- **Stack:** SvelteKit 2 + Svelte 5 (runes, JSDoc strict type-checking), Tailwind CSS v4, Firebase Firestore, Netlify Adapter, Vitest.
+- **Stack:** SvelteKit 2 + Svelte 5 (runes, JSDoc strict type-checking), Tailwind CSS v4, Google Cloud Firestore / Firebase Web SDK, `@sveltejs/adapter-node` (Google Distroless Node 24 non-root container for Cloud Run), Vitest.
 - **Read-Only Browsers / Server-Authoritative Writes:** Browsers subscribe read-only to `games/{code}` via Firestore `onSnapshot`. All mutations run through SvelteKit `+server.js` endpoints using `firebase-admin` transactions.
 - **Anti-Peek Board Isolation:** Unflipped tile identities and hashed session tokens live in `gameSecrets/{code}`, which is completely blocked from browser reads and writes in [`firestore.rules`](./firestore.rules).
 - **Pure Game Engine:** All game rules live in [`src/lib/game/engine.js`](./src/lib/game/engine.js) with zero UI or database coupling, making rules easy to test and simulate.
@@ -72,7 +72,7 @@ Open `http://localhost:5173` on your laptop/TV to host a game, then join from ex
 ```bash
 npm run check                        # svelte-kit sync + svelte-check (JSDoc strict)
 npx vitest run --project server      # Theme Pack + 38-tile game engine unit tests
-npm run build                        # Production SvelteKit + Netlify adapter build
+npm run build                        # Production SvelteKit Node build (build/index.js)
 curl http://localhost:5173/api/health
 ```
 

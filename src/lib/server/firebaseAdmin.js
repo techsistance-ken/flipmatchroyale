@@ -1,5 +1,5 @@
 // Server-side Firebase (bypasses security rules). Only import from +server.js / +page.server.js.
-import { initializeApp, getApps, cert } from 'firebase-admin/app';
+import { initializeApp, getApps, cert, applicationDefault } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getStorage } from 'firebase-admin/storage';
 import { getAuth } from 'firebase-admin/auth';
@@ -17,9 +17,13 @@ function init() {
 		}
 		return initializeApp({ projectId, storageBucket });
 	}
-	if (!env.FIREBASE_SERVICE_ACCOUNT_BASE64) throw new Error('FIREBASE_SERVICE_ACCOUNT_BASE64 is not set');
-	const sa = JSON.parse(Buffer.from(env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8'));
-	return initializeApp({ credential: cert(sa), projectId: sa.project_id, storageBucket });
+	if (env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
+		// Explicit service account key (e.g. non-GCP host env var).
+		const sa = JSON.parse(Buffer.from(env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8'));
+		return initializeApp({ credential: cert(sa), projectId: sa.project_id, storageBucket });
+	}
+	// Cloud Run / GCP native: Application Default Credentials via attached service account (zero key files).
+	return initializeApp({ credential: applicationDefault(), projectId, storageBucket });
 }
 
 const app = init();

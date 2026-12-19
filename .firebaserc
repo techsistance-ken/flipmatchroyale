@@ -1,6 +1,6 @@
 {
   "projects": {
-    "default": "demo-flipmatchroyale",
+    "default": "flipmatchroyale",
     "local": "demo-flipmatchroyale"
   }
 }

@@ -1,0 +1,14 @@
+.git
+.github
+.claude
+.vscode
+.svelte-kit
+.netlify
+.emulator-data
+build
+node_modules
+.env
+.env.*
+*-debug.log
+service-account*.json
+*-firebase-adminsdk-*.json

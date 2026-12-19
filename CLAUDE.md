@@ -5,7 +5,7 @@
 - Tailwind CSS v4 via `@tailwindcss/vite` (theme in `src/routes/layout.css`)
 - Firebase: Firestore + Storage. Browser uses `src/lib/firebase/client.js` (read-only by rules);
   server routes use `src/lib/server/firebaseAdmin.js` (firebase-admin, bypasses rules)
-- Netlify via `@sveltejs/adapter-netlify`; `+server.js` routes become Netlify Functions
+- Hosting: Google Cloud Run via `@sveltejs/adapter-node` and distroless `Dockerfile` (`gcr.io/distroless/nodejs24-debian13:nonroot`), deployed via keyless GitHub Actions WIF (`.github/workflows/deploy.yml`); `firebaseAdmin.js` uses Cloud Run ADC natively (no exported service-account JSON keys).
 - Vitest (unit + browser component tests)
 
 ## Local dev
