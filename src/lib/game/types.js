@@ -30,7 +30,8 @@
 
 /**
  * Sanitized public tile stored in `games/{gameId}` and synced via Firestore onSnapshot.
- * `kind` and `payload` MUST remain null whenever `state === 'hidden'` or `'removed'`.
+ * `kind` and `payload` MUST remain null whenever `state === 'hidden'`.
+ * `'removed'` tiles retain their already-revealed `kind`/`payload` so the board can display them faded/stamped as used.
  * @typedef {Object} PublicTile
  * @property {number} index
  * @property {TileVisibility} state

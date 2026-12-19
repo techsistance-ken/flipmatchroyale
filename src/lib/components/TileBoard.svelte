@@ -74,6 +74,16 @@
 		}
 		return 'border-white/20 bg-slate-900 text-white';
 	}
+	/**
+	 * Stamp label shown on used-up (removed) tiles.
+	 * @param {PublicTile['kind']} kind
+	 */
+	function removedStamp(kind) {
+		if (kind === 'challenge') return 'DONE';
+		if (kind === 'landmine') return 'USED';
+		if (kind === 'start_over') return 'GONE';
+		return 'USED';
+	}
 </script>
 
 <div
@@ -114,9 +124,50 @@
 			>
 				{#if isRemoved}
 					<div
-						class="flex h-full w-full items-center justify-center rounded-xl border-2 border-white/5 bg-black/20 opacity-20 transition-opacity duration-300"
+						class="relative flex h-full w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-white/15 bg-slate-950/60 text-center transition-opacity duration-300
+							{compact ? 'p-1' : tvFit ? 'p-1 xl:p-2' : 'p-2'}"
 					>
-						<span class="font-mono text-xs text-white/40">{tile.index + 1}</span>
+						<span
+							class="absolute top-0.5 left-1 font-mono font-bold {compact
+								? 'text-[9px]'
+								: 'text-[10px]'} text-white/30"
+						>
+							{tile.index + 1}
+						</span>
+						{#if tile.payload}
+							{#if !compact}
+								<span
+									class="absolute top-0.5 right-1 rounded bg-white/10 px-1 py-0.5 text-[8px] font-black tracking-wider text-white/55 uppercase"
+								>
+									{removedStamp(tile.kind)}
+								</span>
+							{/if}
+							<span
+								class="opacity-45 grayscale {compact
+									? 'text-lg'
+									: tvFit
+										? 'text-lg xl:text-3xl'
+										: 'text-xl lg:text-3xl'}"
+								aria-hidden="true"
+							>
+								{tile.payload.icon ?? '✨'}
+							</span>
+							{#if !compact}
+								<span
+									class="mt-0.5 line-clamp-2 leading-tight font-semibold text-white/40 line-through {tvFit
+										? 'text-[8px] xl:text-[11px]'
+										: 'text-[10px]'}"
+								>
+									{tile.payload.label ?? tile.payload.title ?? ''}
+								</span>
+							{:else}
+								<span class="text-[8px] font-black tracking-wider text-white/35 uppercase">
+									{removedStamp(tile.kind)}
+								</span>
+							{/if}
+						{:else}
+							<span class="font-mono text-xs text-white/30">{tile.index + 1}</span>
+						{/if}
 					</div>
 				{:else}
 					<div class="tile-scene h-full w-full">
@@ -231,7 +282,7 @@
 				class="relative flex flex-col items-center justify-center rounded-xl border-2 text-center select-none
 					{compact ? 'aspect-square p-1' : tvFit ? 'aspect-square p-1 md:aspect-auto md:h-full xl:p-2' : 'aspect-[4/5] p-2'}
 					{isRemoved
-						? 'border-white/5 bg-black/20 opacity-20'
+						? 'border-dashed border-white/15 bg-slate-950/60'
 						: isHidden
 							? isPending
 								? 'animate-pulse border-emerald-300 bg-gradient-to-br from-emerald-500 to-amber-500 text-white ring-4 ring-emerald-300/80'
@@ -246,7 +297,47 @@
 					{isHighlighted ? 'ring-2 ring-sky-400' : ''}"
 			>
 				{#if isRemoved}
-					<span class="font-mono text-xs text-white/40">{tile.index + 1}</span>
+					<span
+						class="absolute top-0.5 left-1 font-mono font-bold {compact
+							? 'text-[9px]'
+							: 'text-[10px]'} text-white/30"
+					>
+						{tile.index + 1}
+					</span>
+					{#if tile.payload}
+						{#if !compact}
+							<span
+								class="absolute top-0.5 right-1 rounded bg-white/10 px-1 py-0.5 text-[8px] font-black tracking-wider text-white/55 uppercase"
+							>
+								{removedStamp(tile.kind)}
+							</span>
+						{/if}
+						<span
+							class="opacity-45 grayscale {compact
+								? 'text-lg'
+								: tvFit
+									? 'text-lg xl:text-3xl'
+									: 'text-xl lg:text-3xl'}"
+							aria-hidden="true"
+						>
+							{tile.payload.icon ?? '✨'}
+						</span>
+						{#if !compact}
+							<span
+								class="mt-0.5 line-clamp-2 leading-tight font-semibold text-white/40 line-through {tvFit
+									? 'text-[8px] xl:text-[11px]'
+									: 'text-[10px]'}"
+							>
+								{tile.payload.label ?? tile.payload.title ?? ''}
+							</span>
+						{:else}
+							<span class="text-[8px] font-black tracking-wider text-white/35 uppercase">
+								{removedStamp(tile.kind)}
+							</span>
+						{/if}
+					{:else}
+						<span class="font-mono text-xs text-white/30">{tile.index + 1}</span>
+					{/if}
 				{:else if isHidden}
 					<span
 						class="absolute top-1 left-1.5 font-mono font-bold {compact

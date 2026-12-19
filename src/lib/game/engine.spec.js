@@ -117,6 +117,7 @@ describe('Flip Match Royale 38-tile Engine', () => {
 		expect(state.players[active].stocking).toEqual(['extra_turn']);
 		expect(state.activePlayerId).toBe(active);
 		expect(state.tiles[challenges[0].index].state).toBe('removed');
+		expect(state.tiles[challenges[0].index].payload?.label).toBeTruthy();
 
 		// Fail path
 		({ state, secretBoard } = flipTile(state, secretBoard, active, challenges[1].index, 4000));

@@ -410,6 +410,7 @@ function hideTile(state, tileIndex) {
 
 /**
  * Permanently removes a tile from active play (e.g., resolved challenge, landmine, or Start Over).
+ * Retains the already-revealed `kind` and `payload` so the UI can show it faded/stamped as used.
  * @param {GameState} state
  * @param {number} tileIndex
  */
@@ -417,8 +418,6 @@ function removeTile(state, tileIndex) {
 	const tile = state.tiles[tileIndex];
 	if (tile) {
 		tile.state = 'removed';
-		tile.kind = null;
-		tile.payload = null;
 	}
 }
 
