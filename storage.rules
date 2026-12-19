@@ -1,0 +1,12 @@
+rules_version = '2';
+// Public read for anything under /public. All writes go through server routes (firebase-admin).
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /public/{allPaths=**} {
+      allow read: if true;
+    }
+    match /{allPaths=**} {
+      allow write: if false;
+    }
+  }
+}

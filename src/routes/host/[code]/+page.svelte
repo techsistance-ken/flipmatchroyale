@@ -1,0 +1,667 @@
+<script>
+	import { page } from '$app/state';
+	import { getThemePack } from '$lib/themes/index.js';
+	import { isEligibleToBlockStartOver } from '$lib/game/engine.js';
+	import {
+		apiClearMismatch,
+		apiFlipTile,
+		apiHostAction,
+		apiResolveBlockWindow,
+		apiResolveChallenge,
+		apiResolveMulligan,
+		apiStartGame,
+		loadHostSession,
+		subscribeToGame
+	} from '$lib/client/gameApi.js';
+	import QrCode from '$lib/components/QrCode.svelte';
+	import TileBoard from '$lib/components/TileBoard.svelte';
+
+	/** @typedef {import('$lib/game/types.js').GameState} GameState */
+
+	let code = $derived((page.params.code ?? '').toUpperCase());
+	let game = $state(/** @type {GameState | null} */ (null));
+	let loading = $state(true);
+	let notFound = $state(false);
+	let hostToken = $state(/** @type {string | null} */ (null));
+	let actionBusy = $state(false);
+	let errorBanner = $state('');
+	let nowMs = $state(Date.now());
+	let joinUrl = $state('');
+	let fx3d = $state(true);
+	let boardShake = $state(false);
+	let lastLandmineEventId = $state('');
+
+	let pack = $derived(getThemePack(game?.themePackId ?? 'holiday-2026'));
+
+	let orderedPlayers = $derived(
+		game
+			? game.turnOrder.map((id) => /** @type {GameState} */ (game).players[id]).filter(Boolean)
+			: []
+	);
+
+	let leaderboard = $derived(
+		[...orderedPlayers].sort((a, b) => b.prizeBadges - a.prizeBadges || a.seatIndex - b.seatIndex)
+	);
+
+	let activePlayer = $derived(
+		game && game.activePlayerId ? game.players[game.activePlayerId] ?? null : null
+	);
+
+	let eligibleBlockers = $derived(
+		orderedPlayers.filter((p) => isEligibleToBlockStartOver(p))
+	);
+
+	let blockMsLeft = $derived(
+		game?.blockWindow?.status === 'open'
+			? Math.max(0, game.blockWindow.endsAt - nowMs)
+			: 0
+	);
+
+	let blockPct = $derived(Math.min(100, (blockMsLeft / 10_000) * 100));
+
+	let latestShuffledTiles = $derived(
+		game?.eventLog[0]?.type === 'landmine' && game.eventLog[0].affectedTiles
+			? game.eventLog[0].affectedTiles
+			: []
+	);
+
+	// Load host session, 3D FX preference & construct join URL on browser
+	$effect(() => {
+		const roomCode = code;
+		if (!roomCode) return;
+		hostToken = loadHostSession(roomCode);
+		if (typeof window !== 'undefined') {
+			joinUrl = `${window.location.origin}/play/${roomCode}`;
+			const savedFx = localStorage.getItem('fmr_fx3d');
+			if (savedFx !== null) {
+				fx3d = savedFx === 'true';
+			} else {
+				fx3d = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			}
+		}
+		loading = true;
+		notFound = false;
+
+		const unsub = subscribeToGame(
+			roomCode,
+			(state) => {
+				loading = false;
+				if (!state) {
+					game = null;
+					notFound = true;
+				} else {
+					game = state;
+					notFound = false;
+				}
+			},
+			(err) => {
+				loading = false;
+				errorBanner = err.message;
+			}
+		);
+		return () => unsub();
+	});
+
+	// Auto-clear mismatched tiles after a 2.2s viewing pause so the room can memorize them
+	$effect(() => {
+		if (!game || !hostToken) return;
+		if (game.status !== 'playing' || game.turnPhase !== 'mismatch_reveal') return;
+		const token = hostToken;
+		const roomCode = code;
+		const timer = setTimeout(() => {
+			apiClearMismatch(roomCode, { hostToken: token }).catch(() => {});
+		}, 2200);
+		return () => clearTimeout(timer);
+	});
+
+	// Smooth 10-second countdown ticker + automatic server resolution on expiry
+	$effect(() => {
+		if (!game || game.status !== 'block_window' || game.blockWindow?.status !== 'open') return;
+		const endsAt = game.blockWindow.endsAt;
+		const token = hostToken;
+		const roomCode = code;
+		let resolveSent = false;
+
+		const interval = setInterval(() => {
+			nowMs = Date.now();
+			if (nowMs >= endsAt && !resolveSent && token) {
+				resolveSent = true;
+				apiResolveBlockWindow(roomCode, { hostToken: token }).catch(() => {
+					resolveSent = false;
+				});
+			}
+		}, 100);
+
+		return () => clearInterval(interval);
+	});
+
+	// Brief board shake when a Landmine triggers (only when 3D FX is enabled)
+	$effect(() => {
+		const top = game?.eventLog[0];
+		if (!fx3d || !top || top.type !== 'landmine' || top.id === lastLandmineEventId) return;
+		lastLandmineEventId = top.id;
+		boardShake = true;
+		const t = setTimeout(() => {
+			boardShake = false;
+		}, 500);
+		return () => clearTimeout(t);
+	});
+
+	function toggleFx3d() {
+		fx3d = !fx3d;
+		if (typeof localStorage !== 'undefined') {
+			localStorage.setItem('fmr_fx3d', String(fx3d));
+		}
+	}
+
+	/**
+	 * @param {() => Promise<any>} fn
+	 */
+	async function runHost(fn) {
+		if (actionBusy) return;
+		actionBusy = true;
+		errorBanner = '';
+		try {
+			await fn();
+		} catch (err) {
+			errorBanner = err instanceof Error ? err.message : 'Action failed';
+		} finally {
+			actionBusy = false;
+		}
+	}
+
+	/** @param {number} index */
+	function handleHostFlip(index) {
+		if (!hostToken) return;
+		const token = hostToken;
+		runHost(() => apiFlipTile(code, index, { hostToken: token }));
+	}
+</script>
+
+<svelte:head>
+	<title>Host TV ({code}) — Flip Match Royale</title>
+</svelte:head>
+
+<div
+	class="min-h-screen px-4 py-4 text-white sm:px-6"
+	style="background: radial-gradient(circle at top, {pack.ui.themeTokens.bgVia}, {pack.ui.themeTokens.bgFrom} 55%, {pack.ui.themeTokens.bgTo});"
+>
+	{#if loading}
+		<div class="flex min-h-[80vh] items-center justify-center text-xl font-bold text-amber-200">
+			Connecting to Room {code}…
+		</div>
+	{:else if notFound || !game}
+		<div class="mx-auto mt-20 max-w-md rounded-3xl border border-rose-500/40 bg-slate-950/80 p-8 text-center">
+			<h1 class="text-2xl font-black">Room "{code}" Not Found</h1>
+			<p class="mt-2 text-sm text-white/70">Double-check the room code or start a fresh game.</p>
+			<a
+				href="/"
+				class="mt-6 inline-block rounded-xl bg-amber-500 px-5 py-3 font-bold text-slate-950"
+			>
+				Back to Home
+			</a>
+		</div>
+	{:else if game.status === 'lobby'}
+		<!-- LOBBY VIEW -->
+		<div class="mx-auto max-w-6xl py-4">
+			<header class="mb-8 flex flex-wrap items-center justify-between gap-4">
+				<div>
+					<div class="text-xs font-bold tracking-widest text-amber-300 uppercase">
+						{pack.ui.prizeBadgeIcon} {pack.name} · Host Display
+					</div>
+					<h1 class="text-3xl font-black sm:text-5xl">Flip Match Royale</h1>
+				</div>
+				<div class="rounded-2xl border border-amber-400/40 bg-slate-950/75 px-6 py-3 text-right">
+					<div class="text-[11px] font-bold tracking-widest text-amber-300 uppercase">Room Code</div>
+					<div class="font-mono text-4xl font-black tracking-[0.2em] text-white">{game.code}</div>
+				</div>
+			</header>
+
+			<div class="grid gap-6 lg:grid-cols-[340px_1fr]">
+				<!-- QR Join Panel -->
+				<div class="flex flex-col items-center rounded-3xl border border-amber-400/30 bg-slate-950/65 p-6 text-center shadow-2xl">
+					<h2 class="mb-4 text-lg font-extrabold text-amber-200">Scan to Join on Your Phone</h2>
+					<QrCode value={joinUrl} size={240} />
+					<p class="mt-4 break-all rounded-xl bg-white/10 px-3 py-2 font-mono text-xs text-emerald-200">
+						{joinUrl}
+					</p>
+					<p class="mt-3 text-xs text-white/60">
+						No app install or account needed. Supports 2–12 players (best with 6–12).
+					</p>
+				</div>
+
+				<!-- Roster + Start Controls -->
+				<div class="flex flex-col justify-between rounded-3xl border border-white/15 bg-slate-950/60 p-6 shadow-2xl">
+					<div>
+						<div class="mb-4 flex items-center justify-between">
+							<h2 class="text-xl font-extrabold">
+								Players Joined ({orderedPlayers.length} / 12)
+							</h2>
+							{#if !hostToken}
+								<span class="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-200">
+									Spectator Display Mode
+								</span>
+							{/if}
+						</div>
+
+						{#if orderedPlayers.length === 0}
+							<div class="rounded-2xl border border-dashed border-white/20 bg-white/5 p-10 text-center text-white/60">
+								Waiting for guests to scan the QR code and enter their names…
+							</div>
+						{:else}
+							<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+								{#each orderedPlayers as p, idx (p.id)}
+									<div class="flex items-center gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-950/50 px-4 py-3">
+										<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-400/20 font-mono text-sm font-black text-amber-300">
+											{idx + 1}
+										</span>
+										<span class="truncate text-base font-bold">{p.name}</span>
+									</div>
+								{/each}
+							</div>
+						{/if}
+					</div>
+
+					<div class="mt-8 border-t border-white/10 pt-6">
+						{#if errorBanner}
+							<p class="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
+								{errorBanner}
+							</p>
+						{/if}
+						{#if hostToken}
+							<button
+								type="button"
+								disabled={orderedPlayers.length < 2 || actionBusy}
+								onclick={() => hostToken && runHost(() => apiStartGame(code, /** @type {string} */ (hostToken)))}
+								class="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 px-6 py-4 text-xl font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+							>
+								{#if actionBusy}
+									Shuffling 38 Tiles…
+								{:else if orderedPlayers.length < 2}
+									Need at least 2 players to start ({orderedPlayers.length}/2)
+								{:else}
+									Start {pack.name} ({orderedPlayers.length} Players) →
+								{/if}
+							</button>
+						{:else}
+							<p class="text-center text-sm text-white/65">
+								Waiting for the Host browser to start the game…
+							</p>
+						{/if}
+					</div>
+				</div>
+			</div>
+		</div>
+	{:else if game.status === 'finished'}
+		<!-- GAME OVER / PRIZE DISTRIBUTION PODIUM -->
+		<div class="mx-auto max-w-4xl py-8 text-center">
+			<div class="mb-2 text-5xl">🏆</div>
+			<h1 class="text-4xl font-black sm:text-5xl">Game Over — Distribute Prizes!</h1>
+			<p class="mt-2 text-emerald-100/75">
+				Hand out physical prizes matching each player's final {pack.ui.prizeBadgePlural}.
+			</p>
+
+			<div class="mt-8 space-y-3 text-left">
+				{#each leaderboard as player, rank (player.id)}
+					<div
+						class="flex items-center justify-between rounded-2xl border px-6 py-4
+							{rank === 0
+								? 'border-amber-400 bg-amber-500/20 shadow-lg shadow-amber-950/40'
+								: 'border-white/15 bg-slate-950/65'}"
+					>
+						<div class="flex items-center gap-4">
+							<span class="font-mono text-2xl font-black text-amber-300">#{rank + 1}</span>
+							<div>
+								<div class="text-xl font-extrabold">{player.name}</div>
+								<div class="text-xs text-white/60">
+									{player.stocking.length} unused in {pack.ui.inventoryLabel}
+								</div>
+							</div>
+						</div>
+						<div class="flex items-center gap-2 rounded-xl bg-black/35 px-4 py-2 text-2xl font-black text-amber-300">
+							<span>{pack.ui.prizeBadgeIcon}</span>
+							<span>{player.prizeBadges}</span>
+						</div>
+					</div>
+				{/each}
+			</div>
+
+			{#if hostToken}
+				<div class="mt-8 flex flex-wrap justify-center gap-4">
+					<button
+						type="button"
+						disabled={actionBusy}
+						onclick={() => hostToken && runHost(() => apiHostAction(code, 'rematch', /** @type {string} */ (hostToken)))}
+						class="cursor-pointer rounded-2xl bg-gradient-to-r from-rose-600 to-amber-500 px-8 py-4 text-lg font-black text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
+					>
+						{actionBusy ? 'Shuffling New Board…' : 'Play Again (Rematch) ↻'}
+					</button>
+					<a
+						href="/"
+						class="rounded-2xl border border-white/20 bg-white/10 px-6 py-4 text-lg font-bold text-white hover:bg-white/15"
+					>
+						New Room
+					</a>
+				</div>
+			{/if}
+		</div>
+	{:else}
+		<!-- ACTIVE GAME BOARD VIEW -->
+		<div class="mx-auto max-w-[1600px] space-y-4">
+			<!-- Top HUD Bar -->
+			<header class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-slate-950/75 px-4 py-3 backdrop-blur-md">
+				<div class="flex items-center gap-3">
+					<span class="text-2xl">{pack.ui.prizeBadgeIcon}</span>
+					<div>
+						<div class="text-xs font-bold tracking-wider text-amber-300 uppercase">
+							{pack.name} · Room <span class="font-mono">{game.code}</span>
+						</div>
+						<div class="text-sm font-semibold text-white/80">
+							Prize Pairs Left:
+							<span class="font-black text-emerald-300">{game.remainingPrizePairs} / 12</span>
+							<span class="mx-2 opacity-40">·</span>
+							Start Over:
+							{#if game.startOverActive}
+								<span class="font-bold text-rose-400">
+									{game.remainingPrizePairs > 3 ? 'ARMED (Reset)' : 'MYSTERY PRIZE'}
+								</span>
+							{:else}
+								<span class="font-bold text-white/50">Removed</span>
+							{/if}
+						</div>
+					</div>
+				</div>
+
+				{#if activePlayer}
+					<div class="flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-5 py-2">
+						<span class="h-3 w-3 animate-pulse rounded-full bg-emerald-400"></span>
+						<div class="text-center sm:text-left">
+							<div class="text-[11px] font-bold tracking-wider text-amber-200 uppercase">Current Turn</div>
+							<div class="text-xl font-black text-white">
+								{activePlayer.name}
+								<span class="ml-1 text-sm font-semibold text-amber-300">
+									{#if game.turnPhase === 'flip_1'}
+										— Flip 1 of 2
+									{:else if game.turnPhase === 'flip_2'}
+										— Flip 2 of 2
+									{:else}
+										— Mismatch!
+									{/if}
+								</span>
+							</div>
+						</div>
+					</div>
+				{/if}
+
+				<div class="flex items-center gap-2">
+					<button
+						type="button"
+						onclick={toggleFx3d}
+						class="cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition
+							{fx3d
+								? 'border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
+								: 'border-white/15 bg-white/5 text-white/60 hover:bg-white/15'}"
+						title="Toggle 3D card-flip animations"
+					>
+						✨ 3D FX: {fx3d ? 'On' : 'Off'}
+					</button>
+					{#if hostToken && game.turnPhase === 'mismatch_reveal'}
+						<button
+							type="button"
+							disabled={actionBusy}
+							onclick={() => hostToken && runHost(() => apiClearMismatch(code, { hostToken }))}
+							class="cursor-pointer rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950"
+						>
+							Next Turn →
+						</button>
+					{/if}
+					{#if hostToken && game.status !== 'block_window'}
+						<button
+							type="button"
+							disabled={actionBusy}
+							onclick={() => hostToken && runHost(() => apiHostAction(code, 'skip_turn', /** @type {string} */ (hostToken)))}
+							class="cursor-pointer rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-white/80 hover:bg-white/20 disabled:opacity-40"
+						>
+							Skip Turn
+						</button>
+					{/if}
+				</div>
+			</header>
+
+			{#if errorBanner}
+				<div class="rounded-xl border border-rose-500/40 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
+					{errorBanner}
+				</div>
+			{/if}
+
+			<!-- Board + Leaderboard Split -->
+			<div class="grid gap-4 lg:grid-cols-[1fr_320px]">
+				<div
+					class="rounded-3xl border border-white/10 bg-slate-950/45 p-3 sm:p-4 {boardShake
+						? 'host-board-shake'
+						: ''}"
+				>
+					<TileBoard
+						tiles={game.tiles}
+						{pack}
+						{fx3d}
+						canFlip={Boolean(hostToken) && game.status === 'playing' && game.turnPhase !== 'mismatch_reveal'}
+						busy={actionBusy}
+						highlightedIndices={latestShuffledTiles}
+						onFlip={handleHostFlip}
+					/>
+				</div>
+
+				<!-- Right Sidebar: Leaderboard + Chaos Log -->
+				<aside class="flex flex-col gap-4">
+					<section class="rounded-3xl border border-white/15 bg-slate-950/65 p-4">
+						<h2 class="mb-3 text-xs font-black tracking-widest text-amber-300 uppercase">
+							{pack.ui.prizeBadgePlural} &amp; {pack.ui.inventoryLabel}
+						</h2>
+						<div class="space-y-2">
+							{#each leaderboard as p (p.id)}
+								{@const isTurn = p.id === game.activePlayerId}
+								<div
+									class="flex items-center justify-between rounded-xl border px-3 py-2 text-sm
+										{isTurn
+											? 'border-amber-400 bg-amber-500/20 font-bold'
+											: 'border-white/10 bg-white/5'}"
+								>
+									<div class="min-w-0">
+										<div class="flex items-center gap-1.5 truncate">
+											{#if isTurn}
+												<span class="text-emerald-400">▶</span>
+											{/if}
+											<span class="truncate">{p.name}</span>
+											{#if p.skipNextTurn}
+												<span title="Loses next turn">🧊</span>
+											{/if}
+											{#if p.extraTurnsQueued > 0}
+												<span title="Extra turn queued" class="text-xs text-amber-300">
+													⚡×{p.extraTurnsQueued}
+												</span>
+											{/if}
+										</div>
+										<div class="text-[11px] text-white/55">
+											{pack.ui.inventoryIcon} {p.stocking.length} card{p.stocking.length === 1 ? '' : 's'}
+										</div>
+									</div>
+									<div class="flex items-center gap-1 rounded-lg bg-black/35 px-2.5 py-1 font-mono text-base font-black text-amber-300">
+										<span>{pack.ui.prizeBadgeIcon}</span>
+										<span>{p.prizeBadges}</span>
+									</div>
+								</div>
+							{/each}
+						</div>
+					</section>
+
+					<section class="flex-1 rounded-3xl border border-white/15 bg-slate-950/65 p-4">
+						<h2 class="mb-3 text-xs font-black tracking-widest text-emerald-300 uppercase">
+							Live Chaos Feed
+						</h2>
+						<ul class="max-h-64 space-y-2 overflow-y-auto text-xs">
+							{#each game.eventLog as evt (evt.id)}
+								<li class="flex items-start gap-2 rounded-xl bg-white/5 px-2.5 py-2 text-white/85">
+									<span class="text-sm">{evt.icon ?? '✨'}</span>
+									<span>{evt.message}</span>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				</aside>
+			</div>
+		</div>
+
+		<!-- OVERLAY 1: ACTION / CHALLENGE ARBITRATION -->
+		{#if game.status === 'challenge_pending' && game.pendingChallenge}
+			{@const chalPlayer = game.players[game.pendingChallenge.playerId]}
+			<div class="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+				<div class="w-full max-w-2xl rounded-3xl border-2 border-amber-400 bg-slate-950 p-8 text-center shadow-2xl">
+					<div class="text-xs font-black tracking-widest text-amber-300 uppercase">
+						Action / Challenge Tile · {chalPlayer?.name ?? 'Player'}
+					</div>
+					<div class="mt-3 text-6xl">{game.pendingChallenge.icon}</div>
+					<h2 class="mt-3 text-3xl font-black text-white sm:text-4xl">
+						{game.pendingChallenge.title}
+					</h2>
+					<p class="mt-4 rounded-2xl bg-white/10 p-5 text-lg text-amber-100 sm:text-xl">
+						{game.pendingChallenge.prompt}
+					</p>
+
+					{#if hostToken}
+						<div class="mt-8 grid grid-cols-2 gap-4">
+							<button
+								type="button"
+								disabled={actionBusy}
+								onclick={() => hostToken && runHost(() => apiResolveChallenge(code, 'success', /** @type {string} */ (hostToken)))}
+								class="cursor-pointer rounded-2xl bg-emerald-500 px-6 py-4 text-xl font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:opacity-50"
+							>
+								{actionBusy ? 'Saving…' : '✅ Success (+Power-Up)'}
+							</button>
+							<button
+								type="button"
+								disabled={actionBusy}
+								onclick={() => hostToken && runHost(() => apiResolveChallenge(code, 'fail', /** @type {string} */ (hostToken)))}
+								class="cursor-pointer rounded-2xl bg-rose-600 px-6 py-4 text-xl font-black text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
+							>
+								{actionBusy ? 'Saving…' : '❌ Fail (End Turn)'}
+							</button>
+						</div>
+					{:else}
+						<p class="mt-6 text-sm text-amber-200/80">Waiting for Host to click Success or Fail…</p>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		<!-- OVERLAY 2: MULLIGAN PENDING -->
+		{#if game.status === 'mulligan_pending' && game.pendingMulligan}
+			{@const mPlayer = game.players[game.pendingMulligan.playerId]}
+			<div class="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+				<div class="w-full max-w-xl rounded-3xl border-2 border-sky-400 bg-slate-950 p-8 text-center shadow-2xl">
+					<div class="text-5xl">{game.pendingMulligan.icon}</div>
+					<h2 class="mt-3 text-3xl font-black text-white">{game.pendingMulligan.title}</h2>
+					<p class="mt-2 text-base text-sky-100/85">{game.pendingMulligan.description}</p>
+					<p class="mt-4 rounded-xl bg-sky-500/15 px-4 py-3 text-sm font-bold text-sky-200">
+						Waiting for {mPlayer?.name ?? 'Player'} to decide on their phone whether to spend a
+						Mulligan 🛡️…
+					</p>
+
+					{#if hostToken}
+						<div class="mt-6 flex justify-center gap-3">
+							<button
+								type="button"
+								disabled={actionBusy}
+								onclick={() => hostToken && runHost(() => apiResolveMulligan(code, 'use', { hostToken }))}
+								class="cursor-pointer rounded-xl bg-sky-400 px-4 py-2.5 text-sm font-black text-slate-950"
+							>
+								Host Proxy: Use Mulligan 🛡️
+							</button>
+							<button
+								type="button"
+								disabled={actionBusy}
+								onclick={() => hostToken && runHost(() => apiResolveMulligan(code, 'accept', { hostToken }))}
+								class="cursor-pointer rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-sm font-bold text-white"
+							>
+								Host Proxy: Save Card
+							</button>
+						</div>
+					{/if}
+				</div>
+			</div>
+		{/if}
+
+		<!-- OVERLAY 3: 10-SECOND REACTIVE "BLOCK IT!" WINDOW -->
+		{#if game.status === 'block_window' && game.blockWindow}
+			{@const trigPlayer = game.players[game.blockWindow.triggeredByPlayerId]}
+			<div class="fixed inset-0 z-50 flex items-center justify-center bg-red-950/90 p-4 backdrop-blur-md">
+				<div class="w-full max-w-2xl rounded-3xl border-4 border-red-400 bg-slate-950 p-8 text-center shadow-2xl">
+					<div class="animate-bounce text-6xl">{pack.startOver.icon}</div>
+					<h2 class="mt-2 text-4xl font-black tracking-tight text-red-400 sm:text-5xl">
+						{pack.ui.blockWindowTitle}
+					</h2>
+					<p class="mt-2 text-lg font-bold text-white">
+						{trigPlayer?.name ?? 'Someone'} matched the Start Over Pair!
+					</p>
+					<p class="mt-2 text-sm text-red-100/80">{pack.startOver.resetDescription}</p>
+
+					<div class="mt-6">
+						<div class="font-mono text-6xl font-black text-amber-300">
+							{(blockMsLeft / 1000).toFixed(1)}s
+						</div>
+						<div class="mt-3 h-4 w-full overflow-hidden rounded-full bg-white/15">
+							<div
+								class="h-full bg-gradient-to-r from-red-500 via-amber-400 to-yellow-300 transition-all duration-100"
+								style="width: {blockPct}%"
+							></div>
+						</div>
+					</div>
+
+					<div class="mt-6 rounded-2xl border border-amber-400/30 bg-amber-500/10 p-4 text-sm">
+						{#if eligibleBlockers.length > 0}
+							<div class="font-bold text-amber-200">
+								Eligible to slam <span class="text-white">{pack.ui.blockWindowCta}</span> on their
+								phone right now:
+							</div>
+							<div class="mt-2 flex flex-wrap justify-center gap-2">
+								{#each eligibleBlockers as defender (defender.id)}
+									<span class="rounded-full bg-amber-400 px-3 py-1 font-black text-slate-950">
+										🚫 {defender.name} ({defender.prizeBadges} {pack.ui.prizeBadgeIcon})
+									</span>
+								{/each}
+							</div>
+						{:else}
+							<div class="font-bold text-red-200">
+								No one holds a Block Start Over card with 1+ Prize Badges — brace for impact!
+							</div>
+						{/if}
+					</div>
+				</div>
+			</div>
+		{/if}
+	{/if}
+</div>
+
+<style>
+	.host-board-shake {
+		animation: board-shake 450ms ease-in-out;
+	}
+	@keyframes board-shake {
+		0%,
+		100% {
+			transform: translateX(0);
+		}
+		20% {
+			transform: translateX(-8px);
+		}
+		40% {
+			transform: translateX(8px);
+		}
+		60% {
+			transform: translateX(-5px);
+		}
+		80% {
+			transform: translateX(5px);
+		}
+	}
+</style>

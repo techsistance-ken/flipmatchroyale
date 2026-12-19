@@ -1,0 +1,20 @@
+rules_version = '2';
+// Browsers subscribe read-only to public game state (`games/{code}`).
+// Hidden tile identities and session token hashes live in `gameSecrets/{code}` and are strictly server-only.
+// All writes go through SvelteKit server routes using firebase-admin (which bypasses rules).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /games/{gameId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /gameSecrets/{gameId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

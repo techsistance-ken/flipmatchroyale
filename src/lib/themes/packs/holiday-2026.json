@@ -1,0 +1,160 @@
+{
+	"id": "holiday-2026",
+	"name": "North Pole Chaos",
+	"subtitle": "Festive prizes, holiday challenges & chaotic elf mischief",
+	"version": "1.0.0",
+	"ui": {
+		"inventoryLabel": "Your Stocking",
+		"inventoryIcon": "🧦",
+		"prizeBadgeSingular": "Prize Badge",
+		"prizeBadgePlural": "Prize Badges",
+		"prizeBadgeIcon": "🎁",
+		"tileBackIcon": "❄️",
+		"blockWindowTitle": "NORTH POLE MELTDOWN!",
+		"blockWindowCta": "BLOCK IT!",
+		"themeTokens": {
+			"bgFrom": "#071a16",
+			"bgVia": "#0f2c24",
+			"bgTo": "#1e0d14",
+			"surface": "rgba(15, 38, 32, 0.85)",
+			"surfaceBorder": "rgba(251, 191, 36, 0.28)",
+			"accentPrimary": "#e11d48",
+			"accentSecondary": "#10b981",
+			"accentGold": "#f59e0b",
+			"tileBackFrom": "#991b1b",
+			"tileBackTo": "#7f1d1d",
+			"tileBackBorder": "#fbbf24"
+		}
+	},
+	"prizePairs": [
+		{ "id": "prize-01", "label": "Golden Ornament", "icon": "🎄", "accent": "#10b981" },
+		{ "id": "prize-02", "label": "Candy Cane", "icon": "🍬", "accent": "#f43f5e" },
+		{ "id": "prize-03", "label": "Gingerbread Man", "icon": "🍪", "accent": "#d97706" },
+		{ "id": "prize-04", "label": "Cocoa Mug", "icon": "☕", "accent": "#b45309" },
+		{ "id": "prize-05", "label": "Snow Globe", "icon": "🔮", "accent": "#38bdf8" },
+		{ "id": "prize-06", "label": "Sleigh Bells", "icon": "🔔", "accent": "#eab308" },
+		{ "id": "prize-07", "label": "Nutcracker", "icon": "💂", "accent": "#dc2626" },
+		{ "id": "prize-08", "label": "Reindeer", "icon": "🦌", "accent": "#a16207" },
+		{ "id": "prize-09", "label": "North Star", "icon": "⭐", "accent": "#facc15" },
+		{ "id": "prize-10", "label": "Frosty Snowman", "icon": "⛄", "accent": "#60a5fa" },
+		{ "id": "prize-11", "label": "Santa's Sleigh", "icon": "🛷", "accent": "#ef4444" },
+		{ "id": "prize-12", "label": "Holiday Wreath", "icon": "🎀", "accent": "#22c55e" }
+	],
+	"challenges": [
+		{
+			"id": "chal-01",
+			"icon": "🎤",
+			"title": "Finish This Lyric!",
+			"prompt": "Host picks a classic holiday song and stops mid-line—sing the very next line without stumbling!"
+		},
+		{
+			"id": "chal-02",
+			"icon": "🎭",
+			"title": "Holiday Charades",
+			"prompt": "Act out a holiday movie or tradition in 20 seconds while the room guesses—no words or sounds!"
+		},
+		{
+			"id": "chal-03",
+			"icon": "🦌",
+			"title": "Name the Reindeer",
+			"prompt": "Name all 9 of Santa's reindeer in under 15 seconds—including Rudolph!"
+		},
+		{
+			"id": "chal-04",
+			"icon": "❄️",
+			"title": "Santa Impression",
+			"prompt": "Deliver your best booming 'Ho, Ho, Ho!' and read a dramatic holiday wish as Santa Claus."
+		},
+		{
+			"id": "chal-05",
+			"icon": "⚡",
+			"title": "5-Second Stocking Stuffers",
+			"prompt": "Name 5 things you could fit inside a holiday stocking in just 5 seconds!"
+		},
+		{
+			"id": "chal-06",
+			"icon": "🎬",
+			"title": "Holiday Movie Trivia",
+			"prompt": "Name 3 holiday movies made before 2005 in 10 seconds—no repeats from earlier rounds!"
+		}
+	],
+	"landmines": [
+		{
+			"id": "mine-01",
+			"icon": "🎁",
+			"effect": "PASS_PRIZE_RIGHT",
+			"title": "Re-Gift Express",
+			"description": "Pass 1 Prize Badge to the next player in turn order!"
+		},
+		{
+			"id": "mine-02",
+			"icon": "👑",
+			"effect": "TRADE_WITH_LEADER",
+			"title": "Naughty List Swap",
+			"description": "Swap your Prize Badge count with the current leader!"
+		},
+		{
+			"id": "mine-03",
+			"icon": "🌪️",
+			"effect": "SHUFFLE_4_UNFLIPPED",
+			"title": "Blizzard Scramble",
+			"description": "A snowy gust scrambles 4 unflipped tiles on the board!"
+		},
+		{
+			"id": "mine-04",
+			"icon": "🧊",
+			"effect": "LOSE_NEXT_TURN",
+			"title": "Frozen Solid",
+			"description": "You're snowed in—lose your next turn!"
+		},
+		{
+			"id": "mine-05",
+			"icon": "🧝",
+			"effect": "SHUFFLE_4_UNFLIPPED",
+			"title": "Mischievous Elves",
+			"description": "Rogue elves sneak in and swap 4 unflipped tiles!"
+		},
+		{
+			"id": "mine-06",
+			"icon": "🛷",
+			"effect": "PASS_PRIZE_RIGHT",
+			"title": "Sleigh Spill",
+			"description": "A prize slides off your sleigh—pass 1 Prize Badge to the right!"
+		}
+	],
+	"startOver": {
+		"icon": "💥",
+		"title": "Start Over",
+		"subtitle": "North Pole Meltdown",
+		"resetDescription": "All non-reset tiles reshuffle and every Prize Badge resets to 0 unless someone blocks it in 10 seconds!",
+		"mysteryPrizeIcon": "✨",
+		"mysteryPrizeTitle": "Santa's Mystery Prize",
+		"mysteryPrizeDescription": "3 or fewer Prize Pairs left! Instead of resetting, you score +1 bonus Prize Badge!"
+	},
+	"powerUps": {
+		"extra_turn": {
+			"icon": "⚡",
+			"name": "Extra Turn",
+			"shortName": "Extra Turn",
+			"description": "Play on your turn to take another full turn right after this one."
+		},
+		"steal_prize": {
+			"icon": "🦝",
+			"name": "Steal a Prize",
+			"shortName": "Steal",
+			"description": "Snatch 1 Prize Badge from any opponent who has at least one."
+		},
+		"mulligan": {
+			"icon": "🛡️",
+			"name": "Mulligan",
+			"shortName": "Mulligan",
+			"description": "Negate a 1st- or 2nd-flip Landmine or retry a mismatch without ending your turn."
+		},
+		"block_start_over": {
+			"icon": "🚫",
+			"name": "Block Start Over",
+			"shortName": "Block Reset",
+			"description": "Hit BLOCK IT! during the 10-second Start Over window to save everyone's prizes (requires 1+ Prize Badges)."
+		}
+	}
+}
