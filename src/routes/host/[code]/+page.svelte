@@ -183,7 +183,7 @@
 </svelte:head>
 
 <div
-	class="min-h-screen px-4 py-4 text-white sm:px-6"
+	class="min-h-screen px-3 py-2.5 text-white sm:px-4 md:h-screen md:overflow-hidden"
 	style="background: radial-gradient(circle at top, {pack.ui.themeTokens.bgVia}, {pack.ui.themeTokens.bgFrom} 55%, {pack.ui.themeTokens.bgTo});"
 >
 	{#if loading}
@@ -202,39 +202,39 @@
 			</a>
 		</div>
 	{:else if game.status === 'lobby'}
-		<!-- LOBBY VIEW -->
-		<div class="mx-auto max-w-6xl py-4">
-			<header class="mb-8 flex flex-wrap items-center justify-between gap-4">
+		<!-- LOBBY VIEW (fits cleanly on 960x540 Fire TV Silk through 4K) -->
+		<div class="mx-auto flex h-full max-w-6xl flex-col py-1 xl:py-4">
+			<header class="mb-3 flex flex-wrap items-center justify-between gap-3 xl:mb-6">
 				<div>
-					<div class="text-xs font-bold tracking-widest text-amber-300 uppercase">
+					<div class="text-[11px] font-bold tracking-widest text-amber-300 uppercase xl:text-xs">
 						{pack.ui.prizeBadgeIcon} {pack.name} · Host Display
 					</div>
-					<h1 class="text-3xl font-black sm:text-5xl">Flip Match Royale</h1>
+					<h1 class="text-2xl font-black xl:text-5xl">Flip Match Royale</h1>
 				</div>
-				<div class="rounded-2xl border border-amber-400/40 bg-slate-950/75 px-6 py-3 text-right">
-					<div class="text-[11px] font-bold tracking-widest text-amber-300 uppercase">Room Code</div>
-					<div class="font-mono text-4xl font-black tracking-[0.2em] text-white">{game.code}</div>
+				<div class="rounded-2xl border border-amber-400/40 bg-slate-950/75 px-4 py-1.5 text-right xl:px-6 xl:py-3">
+					<div class="text-[10px] font-bold tracking-widest text-amber-300 uppercase xl:text-[11px]">Room Code</div>
+					<div class="font-mono text-3xl font-black tracking-[0.2em] text-white xl:text-4xl">{game.code}</div>
 				</div>
 			</header>
 
-			<div class="grid gap-6 lg:grid-cols-[340px_1fr]">
+			<div class="grid min-h-0 flex-1 gap-4 md:grid-cols-[240px_1fr] xl:grid-cols-[340px_1fr] xl:gap-6">
 				<!-- QR Join Panel -->
-				<div class="flex flex-col items-center rounded-3xl border border-amber-400/30 bg-slate-950/65 p-6 text-center shadow-2xl">
-					<h2 class="mb-4 text-lg font-extrabold text-amber-200">Scan to Join on Your Phone</h2>
-					<QrCode value={joinUrl} size={240} />
-					<p class="mt-4 break-all rounded-xl bg-white/10 px-3 py-2 font-mono text-xs text-emerald-200">
+				<div class="flex flex-col items-center justify-center rounded-3xl border border-amber-400/30 bg-slate-950/65 p-4 text-center shadow-2xl xl:p-6">
+					<h2 class="mb-2 text-sm font-extrabold text-amber-200 xl:mb-4 xl:text-lg">Scan to Join on Your Phone</h2>
+					<QrCode value={joinUrl} size={175} />
+					<p class="mt-2.5 break-all rounded-xl bg-white/10 px-2.5 py-1.5 font-mono text-[10px] text-emerald-200 xl:mt-4 xl:text-xs">
 						{joinUrl}
 					</p>
-					<p class="mt-3 text-xs text-white/60">
-						No app install or account needed. Supports 2–12 players (best with 6–12).
+					<p class="mt-2 text-[11px] text-white/60 xl:text-xs">
+						No app install or account needed (2–12 players).
 					</p>
 				</div>
 
 				<!-- Roster + Start Controls -->
-				<div class="flex flex-col justify-between rounded-3xl border border-white/15 bg-slate-950/60 p-6 shadow-2xl">
-					<div>
-						<div class="mb-4 flex items-center justify-between">
-							<h2 class="text-xl font-extrabold">
+				<div class="flex min-h-0 flex-col justify-between rounded-3xl border border-white/15 bg-slate-950/60 p-4 shadow-2xl xl:p-6">
+					<div class="min-h-0 flex-1 overflow-y-auto">
+						<div class="mb-3 flex items-center justify-between">
+							<h2 class="text-base font-extrabold xl:text-xl">
 								Players Joined ({orderedPlayers.length} / 12)
 							</h2>
 							{#if !hostToken}
@@ -245,26 +245,26 @@
 						</div>
 
 						{#if orderedPlayers.length === 0}
-							<div class="rounded-2xl border border-dashed border-white/20 bg-white/5 p-10 text-center text-white/60">
+							<div class="rounded-2xl border border-dashed border-white/20 bg-white/5 p-6 text-center text-sm text-white/60 xl:p-10">
 								Waiting for guests to scan the QR code and enter their names…
 							</div>
 						{:else}
-							<div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+							<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:gap-3">
 								{#each orderedPlayers as p, idx (p.id)}
-									<div class="flex items-center gap-3 rounded-2xl border border-emerald-400/30 bg-emerald-950/50 px-4 py-3">
-										<span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-400/20 font-mono text-sm font-black text-amber-300">
+									<div class="flex items-center gap-2 rounded-xl border border-emerald-400/30 bg-emerald-950/50 px-3 py-2 xl:rounded-2xl xl:px-4 xl:py-3">
+										<span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400/20 font-mono text-xs font-black text-amber-300 xl:h-8 xl:w-8 xl:text-sm">
 											{idx + 1}
 										</span>
-										<span class="truncate text-base font-bold">{p.name}</span>
+										<span class="truncate text-sm font-bold xl:text-base">{p.name}</span>
 									</div>
 								{/each}
 							</div>
 						{/if}
 					</div>
 
-					<div class="mt-8 border-t border-white/10 pt-6">
+					<div class="mt-3 border-t border-white/10 pt-3 xl:mt-6 xl:pt-5">
 						{#if errorBanner}
-							<p class="mb-4 rounded-xl border border-rose-500/40 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
+							<p class="mb-2 rounded-xl border border-rose-500/40 bg-rose-950/70 px-3 py-1.5 text-xs text-rose-200 xl:text-sm">
 								{errorBanner}
 							</p>
 						{/if}
@@ -273,7 +273,7 @@
 								type="button"
 								disabled={orderedPlayers.length < 2 || actionBusy}
 								onclick={() => hostToken && runHost(() => apiStartGame(code, /** @type {string} */ (hostToken)))}
-								class="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 px-6 py-4 text-xl font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45"
+								class="w-full cursor-pointer rounded-2xl bg-gradient-to-r from-emerald-500 to-amber-400 px-5 py-3 text-base font-black text-slate-950 shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 xl:py-4 xl:text-xl"
 							>
 								{#if actionBusy}
 									Shuffling 38 Tiles…
@@ -294,31 +294,33 @@
 		</div>
 	{:else if game.status === 'finished'}
 		<!-- GAME OVER / PRIZE DISTRIBUTION PODIUM -->
-		<div class="mx-auto max-w-4xl py-8 text-center">
-			<div class="mb-2 text-5xl">🏆</div>
-			<h1 class="text-4xl font-black sm:text-5xl">Game Over — Distribute Prizes!</h1>
-			<p class="mt-2 text-emerald-100/75">
-				Hand out physical prizes matching each player's final {pack.ui.prizeBadgePlural}.
-			</p>
+		<div class="mx-auto flex h-full max-w-5xl flex-col py-2 text-center xl:py-6">
+			<div class="shrink-0">
+				<div class="text-3xl xl:text-5xl">🏆</div>
+				<h1 class="text-2xl font-black xl:text-5xl">Game Over — Distribute Prizes!</h1>
+				<p class="mt-1 text-xs text-emerald-100/75 xl:text-base">
+					Hand out physical prizes matching each player's final {pack.ui.prizeBadgePlural}.
+				</p>
+			</div>
 
-			<div class="mt-8 space-y-3 text-left">
+			<div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-y-auto text-left md:grid-cols-2 xl:mt-6 xl:gap-3">
 				{#each leaderboard as player, rank (player.id)}
 					<div
-						class="flex items-center justify-between rounded-2xl border px-6 py-4
+						class="flex items-center justify-between rounded-2xl border px-4 py-2.5 xl:px-6 xl:py-4
 							{rank === 0
 								? 'border-amber-400 bg-amber-500/20 shadow-lg shadow-amber-950/40'
 								: 'border-white/15 bg-slate-950/65'}"
 					>
-						<div class="flex items-center gap-4">
-							<span class="font-mono text-2xl font-black text-amber-300">#{rank + 1}</span>
+						<div class="flex items-center gap-3">
+							<span class="font-mono text-lg font-black text-amber-300 xl:text-2xl">#{rank + 1}</span>
 							<div>
-								<div class="text-xl font-extrabold">{player.name}</div>
-								<div class="text-xs text-white/60">
+								<div class="text-base font-extrabold xl:text-xl">{player.name}</div>
+								<div class="text-[11px] text-white/60 xl:text-xs">
 									{player.stocking.length} unused in {pack.ui.inventoryLabel}
 								</div>
 							</div>
 						</div>
-						<div class="flex items-center gap-2 rounded-xl bg-black/35 px-4 py-2 text-2xl font-black text-amber-300">
+						<div class="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1 text-lg font-black text-amber-300 xl:px-4 xl:py-2 xl:text-2xl">
 							<span>{pack.ui.prizeBadgeIcon}</span>
 							<span>{player.prizeBadges}</span>
 						</div>
@@ -327,18 +329,18 @@
 			</div>
 
 			{#if hostToken}
-				<div class="mt-8 flex flex-wrap justify-center gap-4">
+				<div class="mt-4 flex shrink-0 flex-wrap justify-center gap-3 xl:mt-6 xl:gap-4">
 					<button
 						type="button"
 						disabled={actionBusy}
 						onclick={() => hostToken && runHost(() => apiHostAction(code, 'rematch', /** @type {string} */ (hostToken)))}
-						class="cursor-pointer rounded-2xl bg-gradient-to-r from-rose-600 to-amber-500 px-8 py-4 text-lg font-black text-white shadow-lg transition hover:brightness-110 disabled:opacity-50"
+						class="cursor-pointer rounded-2xl bg-gradient-to-r from-rose-600 to-amber-500 px-6 py-2.5 text-base font-black text-white shadow-lg transition hover:brightness-110 disabled:opacity-50 xl:px-8 xl:py-4 xl:text-lg"
 					>
 						{actionBusy ? 'Shuffling New Board…' : 'Play Again (Rematch) ↻'}
 					</button>
 					<a
 						href="/"
-						class="rounded-2xl border border-white/20 bg-white/10 px-6 py-4 text-lg font-bold text-white hover:bg-white/15"
+						class="rounded-2xl border border-white/20 bg-white/10 px-5 py-2.5 text-base font-bold text-white hover:bg-white/15 xl:px-6 xl:py-4 xl:text-lg"
 					>
 						New Room
 					</a>
@@ -346,24 +348,24 @@
 			{/if}
 		</div>
 	{:else}
-		<!-- ACTIVE GAME BOARD VIEW -->
-		<div class="mx-auto max-w-[1600px] space-y-4">
+		<!-- ACTIVE GAME BOARD VIEW (single-screen fit for 960x540 Fire TV Silk through 4K) -->
+		<div class="mx-auto flex h-full max-w-[1600px] flex-col gap-2.5 xl:gap-4">
 			<!-- Top HUD Bar -->
-			<header class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/25 bg-slate-950/75 px-4 py-3 backdrop-blur-md">
-				<div class="flex items-center gap-3">
-					<span class="text-2xl">{pack.ui.prizeBadgeIcon}</span>
+			<header class="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/25 bg-slate-950/75 px-3 py-1.5 backdrop-blur-md xl:px-4 xl:py-3">
+				<div class="flex items-center gap-2.5">
+					<span class="text-xl xl:text-2xl">{pack.ui.prizeBadgeIcon}</span>
 					<div>
-						<div class="text-xs font-bold tracking-wider text-amber-300 uppercase">
+						<div class="text-[10px] font-bold tracking-wider text-amber-300 uppercase xl:text-xs">
 							{pack.name} · Room <span class="font-mono">{game.code}</span>
 						</div>
-						<div class="text-sm font-semibold text-white/80">
-							Prize Pairs Left:
-							<span class="font-black text-emerald-300">{game.remainingPrizePairs} / 12</span>
-							<span class="mx-2 opacity-40">·</span>
+						<div class="text-xs font-semibold text-white/80 xl:text-sm">
+							Pairs:
+							<span class="font-black text-emerald-300">{game.remainingPrizePairs}/12</span>
+							<span class="mx-1.5 opacity-40">·</span>
 							Start Over:
 							{#if game.startOverActive}
 								<span class="font-bold text-rose-400">
-									{game.remainingPrizePairs > 3 ? 'ARMED (Reset)' : 'MYSTERY PRIZE'}
+									{game.remainingPrizePairs > 3 ? 'ARMED' : 'MYSTERY'}
 								</span>
 							{:else}
 								<span class="font-bold text-white/50">Removed</span>
@@ -373,46 +375,43 @@
 				</div>
 
 				{#if activePlayer}
-					<div class="flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-amber-500/15 px-5 py-2">
-						<span class="h-3 w-3 animate-pulse rounded-full bg-emerald-400"></span>
-						<div class="text-center sm:text-left">
-							<div class="text-[11px] font-bold tracking-wider text-amber-200 uppercase">Current Turn</div>
-							<div class="text-xl font-black text-white">
-								{activePlayer.name}
-								<span class="ml-1 text-sm font-semibold text-amber-300">
-									{#if game.turnPhase === 'flip_1'}
-										— Flip 1 of 2
-									{:else if game.turnPhase === 'flip_2'}
-										— Flip 2 of 2
-									{:else}
-										— Mismatch!
-									{/if}
-								</span>
-							</div>
+					<div class="flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-1 xl:rounded-2xl xl:px-5 xl:py-2">
+						<span class="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-400"></span>
+						<div class="flex items-baseline gap-1.5">
+							<span class="text-sm font-black text-white xl:text-xl">{activePlayer.name}</span>
+							<span class="text-xs font-semibold text-amber-300 xl:text-sm">
+								{#if game.turnPhase === 'flip_1'}
+									· Flip 1/2
+								{:else if game.turnPhase === 'flip_2'}
+									· Flip 2/2
+								{:else}
+									· Mismatch!
+								{/if}
+							</span>
 						</div>
 					</div>
 				{/if}
 
-				<div class="flex items-center gap-2">
+				<div class="flex items-center gap-1.5 xl:gap-2">
 					<button
 						type="button"
 						onclick={toggleFx3d}
-						class="cursor-pointer rounded-xl border px-3 py-2 text-xs font-bold transition
+						class="cursor-pointer rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition xl:px-3 xl:py-2 xl:text-xs
 							{fx3d
 								? 'border-amber-400/50 bg-amber-400/15 text-amber-200 hover:bg-amber-400/25'
 								: 'border-white/15 bg-white/5 text-white/60 hover:bg-white/15'}"
 						title="Toggle 3D card-flip animations"
 					>
-						✨ 3D FX: {fx3d ? 'On' : 'Off'}
+						✨ 3D: {fx3d ? 'On' : 'Off'}
 					</button>
 					{#if hostToken && game.turnPhase === 'mismatch_reveal'}
 						<button
 							type="button"
 							disabled={actionBusy}
 							onclick={() => hostToken && runHost(() => apiClearMismatch(code, { hostToken }))}
-							class="cursor-pointer rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950"
+							class="cursor-pointer rounded-xl bg-amber-400 px-2.5 py-1.5 text-[11px] font-black text-slate-950 xl:px-3 xl:py-2 xl:text-xs"
 						>
-							Next Turn →
+							Next →
 						</button>
 					{/if}
 					{#if hostToken && game.status !== 'block_window'}
@@ -420,24 +419,24 @@
 							type="button"
 							disabled={actionBusy}
 							onclick={() => hostToken && runHost(() => apiHostAction(code, 'skip_turn', /** @type {string} */ (hostToken)))}
-							class="cursor-pointer rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-bold text-white/80 hover:bg-white/20 disabled:opacity-40"
+							class="cursor-pointer rounded-xl border border-white/15 bg-white/10 px-2.5 py-1.5 text-[11px] font-bold text-white/80 hover:bg-white/20 disabled:opacity-40 xl:px-3 xl:py-2 xl:text-xs"
 						>
-							Skip Turn
+							Skip
 						</button>
 					{/if}
 				</div>
 			</header>
 
 			{#if errorBanner}
-				<div class="rounded-xl border border-rose-500/40 bg-rose-950/70 px-4 py-2 text-sm text-rose-200">
+				<div class="shrink-0 rounded-xl border border-rose-500/40 bg-rose-950/70 px-3 py-1.5 text-xs text-rose-200">
 					{errorBanner}
 				</div>
 			{/if}
 
-			<!-- Board + Leaderboard Split -->
-			<div class="grid gap-4 lg:grid-cols-[1fr_320px]">
+			<!-- Board + Leaderboard Split (2 columns starting at md:768px so 960x540 Fire TV Silk fits cleanly) -->
+			<div class="grid min-h-0 flex-1 gap-2.5 md:grid-cols-[1fr_220px] xl:grid-cols-[1fr_300px] xl:gap-4">
 				<div
-					class="rounded-3xl border border-white/10 bg-slate-950/45 p-3 sm:p-4 {boardShake
+					class="min-h-0 rounded-2xl border border-white/10 bg-slate-950/45 p-2 xl:rounded-3xl xl:p-4 {boardShake
 						? 'host-board-shake'
 						: ''}"
 				>
@@ -445,6 +444,7 @@
 						tiles={game.tiles}
 						{pack}
 						{fx3d}
+						tvFit={true}
 						canFlip={Boolean(hostToken) && game.status === 'playing' && game.turnPhase !== 'mismatch_reveal'}
 						busy={actionBusy}
 						highlightedIndices={latestShuffledTiles}
@@ -453,22 +453,22 @@
 				</div>
 
 				<!-- Right Sidebar: Leaderboard + Chaos Log -->
-				<aside class="flex flex-col gap-4">
-					<section class="rounded-3xl border border-white/15 bg-slate-950/65 p-4">
-						<h2 class="mb-3 text-xs font-black tracking-widest text-amber-300 uppercase">
-							{pack.ui.prizeBadgePlural} &amp; {pack.ui.inventoryLabel}
+				<aside class="flex min-h-0 flex-col gap-2.5 xl:gap-4">
+					<section class="flex min-h-0 flex-1 flex-col rounded-2xl border border-white/15 bg-slate-950/65 p-2.5 xl:rounded-3xl xl:p-4">
+						<h2 class="mb-1.5 shrink-0 text-[10px] font-black tracking-widest text-amber-300 uppercase xl:mb-3 xl:text-xs">
+							{pack.ui.prizeBadgePlural}
 						</h2>
-						<div class="space-y-2">
+						<div class="min-h-0 flex-1 space-y-1 overflow-y-auto xl:space-y-2">
 							{#each leaderboard as p (p.id)}
 								{@const isTurn = p.id === game.activePlayerId}
 								<div
-									class="flex items-center justify-between rounded-xl border px-3 py-2 text-sm
+									class="flex items-center justify-between rounded-lg border px-2 py-1 text-xs xl:rounded-xl xl:px-3 xl:py-2 xl:text-sm
 										{isTurn
 											? 'border-amber-400 bg-amber-500/20 font-bold'
 											: 'border-white/10 bg-white/5'}"
 								>
 									<div class="min-w-0">
-										<div class="flex items-center gap-1.5 truncate">
+										<div class="flex items-center gap-1 truncate">
 											{#if isTurn}
 												<span class="text-emerald-400">▶</span>
 											{/if}
@@ -477,16 +477,16 @@
 												<span title="Loses next turn">🧊</span>
 											{/if}
 											{#if p.extraTurnsQueued > 0}
-												<span title="Extra turn queued" class="text-xs text-amber-300">
+												<span title="Extra turn queued" class="text-[10px] text-amber-300">
 													⚡×{p.extraTurnsQueued}
 												</span>
 											{/if}
 										</div>
-										<div class="text-[11px] text-white/55">
-											{pack.ui.inventoryIcon} {p.stocking.length} card{p.stocking.length === 1 ? '' : 's'}
+										<div class="text-[10px] text-white/55">
+											{pack.ui.inventoryIcon} {p.stocking.length}
 										</div>
 									</div>
-									<div class="flex items-center gap-1 rounded-lg bg-black/35 px-2.5 py-1 font-mono text-base font-black text-amber-300">
+									<div class="flex items-center gap-1 rounded-md bg-black/35 px-2 py-0.5 font-mono text-xs font-black text-amber-300 xl:rounded-lg xl:px-2.5 xl:py-1 xl:text-base">
 										<span>{pack.ui.prizeBadgeIcon}</span>
 										<span>{p.prizeBadges}</span>
 									</div>
@@ -495,15 +495,15 @@
 						</div>
 					</section>
 
-					<section class="flex-1 rounded-3xl border border-white/15 bg-slate-950/65 p-4">
-						<h2 class="mb-3 text-xs font-black tracking-widest text-emerald-300 uppercase">
+					<section class="flex max-h-32 shrink-0 flex-col rounded-2xl border border-white/15 bg-slate-950/65 p-2.5 xl:max-h-56 xl:rounded-3xl xl:p-4">
+						<h2 class="mb-1 shrink-0 text-[10px] font-black tracking-widest text-emerald-300 uppercase xl:mb-2 xl:text-xs">
 							Live Chaos Feed
 						</h2>
-						<ul class="max-h-64 space-y-2 overflow-y-auto text-xs">
+						<ul class="min-h-0 flex-1 space-y-1 overflow-y-auto text-[10px] xl:space-y-1.5 xl:text-xs">
 							{#each game.eventLog as evt (evt.id)}
-								<li class="flex items-start gap-2 rounded-xl bg-white/5 px-2.5 py-2 text-white/85">
-									<span class="text-sm">{evt.icon ?? '✨'}</span>
-									<span>{evt.message}</span>
+								<li class="flex items-start gap-1.5 rounded-lg bg-white/5 px-2 py-1 text-white/85">
+									<span>{evt.icon ?? '✨'}</span>
+									<span class="line-clamp-2">{evt.message}</span>
 								</li>
 							{/each}
 						</ul>

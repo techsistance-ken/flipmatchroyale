@@ -11,6 +11,7 @@
 	 *   canFlip: boolean,
 	 *   busy?: boolean,
 	 *   compact?: boolean,
+	 *   tvFit?: boolean,
 	 *   fx3d?: boolean,
 	 *   selectedIndex?: number | null,
 	 *   highlightedIndices?: number[],
@@ -23,6 +24,7 @@
 		canFlip,
 		busy = false,
 		compact = false,
+		tvFit = false,
 		fx3d = true,
 		selectedIndex = null,
 		highlightedIndices = [],
@@ -75,7 +77,9 @@
 <div
 	class={compact
 		? 'grid grid-cols-5 gap-1.5 sm:grid-cols-6'
-		: 'grid grid-cols-5 gap-2 sm:grid-cols-7 lg:grid-cols-8 xl:grid-cols-10'}
+		: tvFit
+			? 'grid grid-cols-5 gap-1.5 sm:grid-cols-7 md:h-full md:grid-cols-8 md:grid-rows-5 md:gap-1.5 xl:gap-2.5'
+			: 'grid grid-cols-5 gap-2 sm:grid-cols-7 lg:grid-cols-8 xl:grid-cols-10'}
 >
 	{#each tiles as tile (tile.index)}
 		{@const isHidden = tile.state === 'hidden'}
@@ -101,7 +105,7 @@
 						? `Tile ${tile.index + 1}, removed`
 						: `Tile ${tile.index + 1}, ${tile.payload?.label ?? tile.kind}`}
 				class="group relative block w-full bg-transparent p-0 text-left select-none
-					{compact ? 'aspect-square' : 'aspect-[4/5]'}
+					{compact ? 'aspect-square' : tvFit ? 'aspect-square md:aspect-auto md:h-full' : 'aspect-[4/5]'}
 					{clickable ? 'cursor-pointer' : 'cursor-default'}
 					{isHighlighted ? 'tile-wiggle' : ''}"
 			>
@@ -122,7 +126,7 @@
 							<!-- BACK FACE (face-down) -->
 							<div
 								class="tile-face tile-back flex flex-col items-center justify-center rounded-xl border-2 text-center
-									{compact ? 'p-1' : 'p-2'}
+									{compact ? 'p-1' : tvFit ? 'p-1 xl:p-2' : 'p-2'}
 									{isArmed
 										? 'scale-105 border-yellow-300 bg-gradient-to-br from-amber-500 via-rose-600 to-red-800 text-white shadow-lg ring-4 ring-yellow-300/80'
 										: clickable
@@ -131,9 +135,11 @@
 									{isHighlighted ? 'ring-2 ring-sky-400' : ''}"
 							>
 								<span
-									class="absolute top-1 left-1.5 font-mono font-bold {compact
+									class="absolute top-0.5 left-1 font-mono font-bold {compact
 										? 'text-[10px]'
-										: 'text-xs'} {isArmed ? 'text-yellow-100' : 'text-amber-200/85'}"
+										: tvFit
+											? 'text-[10px] xl:text-xs'
+											: 'text-xs'} {isArmed ? 'text-yellow-100' : 'text-amber-200/85'}"
 								>
 									{tile.index + 1}
 								</span>
@@ -142,7 +148,7 @@
 										TAP!
 									</span>
 								{:else}
-									<span class={compact ? 'text-lg' : 'text-2xl lg:text-3xl'} aria-hidden="true">
+									<span class={compact ? 'text-lg' : tvFit ? 'text-xl xl:text-3xl' : 'text-2xl lg:text-3xl'} aria-hidden="true">
 										{pack.ui.tileBackIcon}
 									</span>
 								{/if}
@@ -157,32 +163,36 @@
 							<!-- FRONT FACE (revealed) -->
 							<div
 								class="tile-face tile-front flex flex-col items-center justify-center rounded-xl border-2 text-center
-									{compact ? 'p-1' : 'p-2'}
+									{compact ? 'p-1' : tvFit ? 'p-1 xl:p-2' : 'p-2'}
 									{revealedStyle(faceKind, facePayload)}
 									{isMatched
 										? 'opacity-70 ring-1 ring-emerald-400/50'
 										: 'shadow-lg ring-2 ring-amber-300'}"
 							>
 								<span
-									class="absolute top-1 left-1.5 font-mono font-bold {compact
+									class="absolute top-0.5 left-1 font-mono font-bold {compact
 										? 'text-[9px]'
-										: 'text-[11px]'} opacity-60"
+										: 'text-[10px]'} opacity-60"
 								>
 									{tile.index + 1}
 								</span>
 								{#if isMatched}
 									<span
-										class="absolute top-1 right-1 text-[10px] font-bold text-emerald-300"
+										class="absolute top-0.5 right-1 text-[10px] font-bold text-emerald-300"
 										title="Matched"
 									>
 										✓
 									</span>
 								{/if}
-								<span class={compact ? 'text-xl' : 'text-2xl lg:text-4xl'} aria-hidden="true">
+								<span class={compact ? 'text-xl' : tvFit ? 'text-xl xl:text-4xl' : 'text-2xl lg:text-4xl'} aria-hidden="true">
 									{facePayload?.icon ?? '✨'}
 								</span>
 								{#if !compact}
-									<span class="mt-1 line-clamp-2 text-[11px] leading-tight font-semibold lg:text-xs">
+									<span
+										class="mt-0.5 line-clamp-2 leading-tight font-semibold {tvFit
+											? 'text-[9px] xl:text-xs'
+											: 'text-[11px] lg:text-xs'}"
+									>
 										{facePayload?.label ?? facePayload?.title ?? ''}
 									</span>
 								{/if}
@@ -210,7 +220,7 @@
 						? `Tile ${tile.index + 1}, removed`
 						: `Tile ${tile.index + 1}, ${tile.payload?.label ?? tile.kind}`}
 				class="relative flex flex-col items-center justify-center rounded-xl border-2 text-center select-none
-					{compact ? 'aspect-square p-1' : 'aspect-[4/5] p-2'}
+					{compact ? 'aspect-square p-1' : tvFit ? 'aspect-square p-1 md:aspect-auto md:h-full xl:p-2' : 'aspect-[4/5] p-2'}
 					{isRemoved
 						? 'border-white/5 bg-black/20 opacity-20'
 						: isHidden

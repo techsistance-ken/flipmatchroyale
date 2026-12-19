@@ -71,27 +71,27 @@
 </svelte:head>
 
 <div
-	class="min-h-screen px-4 py-8 text-white sm:px-6 lg:px-8"
+	class="min-h-screen px-4 py-4 text-white sm:px-6 xl:py-8"
 	style="background: radial-gradient(circle at top, {previewPack.ui.themeTokens.bgVia}, {previewPack.ui.themeTokens.bgFrom} 55%, {previewPack.ui.themeTokens.bgTo});"
 >
 	<div class="mx-auto max-w-5xl">
-		<header class="mb-10 text-center">
+		<header class="mb-5 text-center xl:mb-10">
 			<div
-				class="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-4 py-1 text-xs font-bold tracking-widest text-amber-300 uppercase"
+				class="mb-2 inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/10 px-3 py-0.5 text-[11px] font-bold tracking-widest text-amber-300 uppercase xl:mb-3 xl:px-4 xl:py-1 xl:text-xs"
 			>
 				<span>{previewPack.ui.prizeBadgeIcon}</span>
 				<span>Real-Time Party Match Game · 6–12 Players</span>
 			</div>
-			<h1 class="text-4xl font-black tracking-tight text-white sm:text-6xl">
+			<h1 class="text-3xl font-black tracking-tight text-white xl:text-6xl">
 				Flip Match <span class="text-amber-400">Royale</span>
 			</h1>
-			<p class="mx-auto mt-3 max-w-2xl text-base text-emerald-100/80 sm:text-lg">
+			<p class="mx-auto mt-1.5 max-w-2xl text-xs text-emerald-100/80 xl:mt-3 xl:text-lg">
 				Put the board up on the TV, scan the QR code on your phones, and battle across 38 tiles of
 				prizes, live party challenges, landmines, and the dreaded Start Over pair.
 			</p>
 		</header>
 
-		<div class="grid gap-6 md:grid-cols-2">
+		<div class="grid gap-4 md:grid-cols-2 xl:gap-6">
 			<!-- Host a Game Card -->
 			<section
 				class="flex flex-col justify-between rounded-3xl border border-amber-400/30 bg-slate-950/60 p-6 shadow-2xl backdrop-blur-md sm:p-8"
