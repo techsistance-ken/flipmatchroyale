@@ -487,13 +487,24 @@
 					</p>
 				</section>
 			{:else if game.status === 'finished'}
+				{@const myPrizes = me.prizes ?? []}
 				<section class="rounded-3xl border border-amber-400/40 bg-slate-950/75 p-6 text-center">
 					<div class="text-5xl">🏆</div>
 					<h2 class="mt-2 text-2xl font-black">Game Over!</h2>
 					<p class="mt-2 text-base text-amber-200">
 						You finished with <span class="font-black">{me.prizeBadges}</span> {me.prizeBadges === 1 ? pack.ui.prizeBadgeSingular : pack.ui.prizeBadgePlural}!
 					</p>
-					<p class="mt-2 text-xs text-white/60">Check the Host TV for the final prize podium.</p>
+					{#if myPrizes.length > 0}
+						<div class="mt-4 flex flex-wrap justify-center gap-2">
+							{#each myPrizes as prize, idx (`${prize.id}-${idx}`)}
+								<span class="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-950/75 px-3 py-1.5 text-sm font-bold text-emerald-100">
+									<span>{prize.icon}</span>
+									<span>{prize.label}</span>
+								</span>
+							{/each}
+						</div>
+					{/if}
+					<p class="mt-4 text-xs text-white/60">Check the Host TV for the final prize distribution!</p>
 				</section>
 			{:else}
 				<!-- Fixed-height Action / Turn Status Bar (NEVER shifts the tile grid below!) -->

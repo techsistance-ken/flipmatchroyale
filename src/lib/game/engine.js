@@ -253,6 +253,7 @@ export function addPlayerToLobby(state, playerId, name, now = Date.now()) {
 		name: trimmed,
 		seatIndex,
 		prizeBadges: 0,
+		prizes: [],
 		stocking: [],
 		skipNextTurn: false,
 		extraTurnsQueued: 0,
@@ -300,6 +301,7 @@ export function startGame(state, now = Date.now(), rng = Math.random) {
 		if (p) {
 			p.seatIndex = idx;
 			p.prizeBadges = 0;
+			p.prizes = [];
 			p.stocking = [];
 			p.skipNextTurn = false;
 			p.extraTurnsQueued = 0;
@@ -432,6 +434,37 @@ function removeTile(state, tileIndex) {
 }
 
 /**
+ * Ensures a player's `prizes` array is initialized (defensive for older/seeded test states).
+ * @param {PlayerState} player
+ * @returns {import('./types.js').WonPrize[]}
+ */
+function ensurePrizes(player) {
+	if (!Array.isArray(player.prizes)) {
+		player.prizes = [];
+	}
+	return player.prizes;
+}
+
+/**
+ * Transfers 1 prize card from `fromPlayer` to `toPlayer` (takes the most recently won card,
+ * or falls back cleanly if a unit test directly mutated `prizeBadges` without pushing into `prizes`).
+ * @param {PlayerState} fromPlayer
+ * @param {PlayerState} toPlayer
+ * @returns {import('./types.js').WonPrize | null}
+ */
+function transferOnePrize(fromPlayer, toPlayer) {
+	const fromList = ensurePrizes(fromPlayer);
+	const toList = ensurePrizes(toPlayer);
+	fromPlayer.prizeBadges = Math.max(0, fromPlayer.prizeBadges - 1);
+	toPlayer.prizeBadges += 1;
+	const moved = fromList.pop() ?? null;
+	if (moved) {
+		toList.push(moved);
+	}
+	return moved;
+}
+
+/**
  * When a prize-moving Landmine isn't actionable right now (e.g. 0 badges to pass or no leader to swap),
  * swaps it with a random hidden Prize tile so the Landmine stays armed for later and this spot becomes
  * guaranteed safe with a Prize card underneath.
@@ -521,12 +554,12 @@ function executeLandmine(state, secretBoard, mineTile, playerId, priorFlipIndex,
 		const rightPlayer = state.players[rightId];
 		if (player.prizeBadges > 0 && rightPlayer && rightId !== playerId) {
 			removeTile(state, mineTile.index);
-			player.prizeBadges -= 1;
-			rightPlayer.prizeBadges += 1;
+			const moved = transferOnePrize(player, rightPlayer);
+			const movedLabel = moved ? `${moved.icon} ${moved.label}` : '1 Prize Badge';
 			pushEvent(
 				state,
 				'landmine',
-				`${player.name} passes 1 Prize Badge to ${rightPlayer.name}! (${player.name}: ${player.prizeBadges}, ${rightPlayer.name}: ${rightPlayer.prizeBadges})`,
+				`${player.name} passes ${movedLabel} to ${rightPlayer.name}! (${player.name}: ${player.prizeBadges}, ${rightPlayer.name}: ${rightPlayer.prizeBadges})`,
 				now,
 				mineTile.icon,
 				undefined,
@@ -565,13 +598,16 @@ function executeLandmine(state, secretBoard, mineTile, playerId, priorFlipIndex,
 		} else {
 			removeTile(state, mineTile.index);
 			const chosenLeader = leaders[Math.floor(rng() * leaders.length)];
-			const tmp = player.prizeBadges;
+			const tmpBadges = player.prizeBadges;
 			player.prizeBadges = chosenLeader.prizeBadges;
-			chosenLeader.prizeBadges = tmp;
+			chosenLeader.prizeBadges = tmpBadges;
+			const tmpPrizes = [...ensurePrizes(player)];
+			player.prizes = [...ensurePrizes(chosenLeader)];
+			chosenLeader.prizes = tmpPrizes;
 			pushEvent(
 				state,
 				'landmine',
-				`${player.name} swaps Prize Badges with ${chosenLeader.name}! (${player.name}: ${player.prizeBadges}, ${chosenLeader.name}: ${chosenLeader.prizeBadges})`,
+				`${player.name} swaps Prizes with ${chosenLeader.name}! (${player.name}: ${player.prizeBadges}, ${chosenLeader.name}: ${chosenLeader.prizeBadges})`,
 				now,
 				mineTile.icon,
 				undefined,
@@ -761,6 +797,11 @@ export function flipTile(
 		state.tiles[firstIndex].state = 'matched';
 		state.tiles[tileIndex].state = 'matched';
 		player.prizeBadges += 1;
+		ensurePrizes(player).push({
+			id: secret.pairId ?? secret.id,
+			label: secret.label,
+			icon: secret.icon
+		});
 		state.remainingPrizePairs = Math.max(0, state.remainingPrizePairs - 1);
 		pushEvent(
 			state,
@@ -812,6 +853,11 @@ export function flipTile(
 			payload: toPublicPayload(secret, true, pack)
 		};
 		player.prizeBadges += 1;
+		ensurePrizes(player).push({
+			id: 'mystery-prize',
+			label: pack.startOver.mysteryPrizeTitle,
+			icon: pack.startOver.mysteryPrizeIcon
+		});
 		state.startOverActive = false;
 		pushEvent(
 			state,
@@ -1140,13 +1186,13 @@ export function usePowerUp(currentState, playerId, powerUpType, opts = {}) {
 			throw new Error(`${target.name} has no Prize Badges to steal`);
 		}
 		player.stocking.splice(cardIdx, 1);
-		target.prizeBadges -= 1;
-		player.prizeBadges += 1;
+		const stolen = transferOnePrize(target, player);
+		const stolenLabel = stolen ? `${stolen.icon} ${stolen.label}` : '1 Prize Badge';
 		state.updatedAt = now;
 		pushEvent(
 			state,
 			'powerup_steal',
-			`${player.name} used Steal a Prize on ${target.name} (+1 Prize Badge)!`,
+			`${player.name} stole ${stolenLabel} from ${target.name}!`,
 			now,
 			'🦝',
 			undefined,
@@ -1208,9 +1254,10 @@ export function resolveBlockWindow(
 		}
 	}
 
-	// Reset all Prize Badges to 0
+	// Reset all Prize Badges & won prize cards to 0
 	for (const p of Object.values(state.players)) {
 		p.prizeBadges = 0;
+		p.prizes = [];
 	}
 
 	state.remainingPrizePairs = PRIZE_PAIR_COUNT;

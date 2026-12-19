@@ -381,25 +381,36 @@
 
 			<div class="mt-4 grid min-h-0 flex-1 grid-cols-1 gap-2 overflow-y-auto text-left md:grid-cols-2 xl:mt-6 xl:gap-3">
 				{#each leaderboard as player, rank (player.id)}
+					{@const wonPrizes = player.prizes ?? []}
 					<div
-						class="flex items-center justify-between rounded-2xl border px-4 py-2.5 xl:px-6 xl:py-4
+						class="flex flex-col justify-between gap-2 rounded-2xl border px-4 py-2.5 xl:px-5 xl:py-4
 							{rank === 0
 								? 'border-amber-400 bg-amber-500/20 shadow-lg shadow-amber-950/40'
 								: 'border-white/15 bg-slate-950/65'}"
 					>
-						<div class="flex items-center gap-3">
-							<span class="font-mono text-lg font-black text-amber-300 xl:text-2xl">#{rank + 1}</span>
-							<div>
-								<div class="text-base font-extrabold xl:text-xl">{player.name}</div>
-								<div class="text-[11px] text-white/60 xl:text-xs">
-									{player.stocking.length} unused in {pack.ui.inventoryLabel}
-								</div>
+						<div class="flex items-center justify-between gap-3">
+							<div class="flex items-center gap-2.5 min-w-0">
+								<span class="font-mono text-lg font-black text-amber-300 xl:text-2xl">#{rank + 1}</span>
+								<div class="truncate text-base font-extrabold xl:text-xl">{player.name}</div>
+							</div>
+							<div class="flex shrink-0 items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1 text-base font-black text-amber-300 xl:px-4 xl:py-1.5 xl:text-xl">
+								<span>{pack.ui.prizeBadgeIcon}</span>
+								<span>{player.prizeBadges}</span>
 							</div>
 						</div>
-						<div class="flex items-center gap-1.5 rounded-xl bg-black/35 px-3 py-1 text-lg font-black text-amber-300 xl:px-4 xl:py-2 xl:text-2xl">
-							<span>{pack.ui.prizeBadgeIcon}</span>
-							<span>{player.prizeBadges}</span>
-						</div>
+
+						{#if wonPrizes.length > 0}
+							<div class="flex flex-wrap gap-1.5">
+								{#each wonPrizes as prize, idx (`${prize.id}-${idx}`)}
+									<span class="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-emerald-950/70 px-2 py-0.5 text-[11px] font-bold text-emerald-100 xl:px-2.5 xl:py-1 xl:text-xs">
+										<span>{prize.icon}</span>
+										<span>{prize.label}</span>
+									</span>
+								{/each}
+							</div>
+						{:else}
+							<div class="text-[11px] text-white/45 italic">No prize cards claimed</div>
+						{/if}
 					</div>
 				{/each}
 			</div>

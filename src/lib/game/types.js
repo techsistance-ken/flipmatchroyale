@@ -51,11 +51,19 @@
  */
 
 /**
+ * @typedef {Object} WonPrize
+ * @property {string} id
+ * @property {string} label
+ * @property {string} icon
+ */
+
+/**
  * @typedef {Object} PlayerState
  * @property {string} id
  * @property {string} name
  * @property {number} seatIndex
  * @property {number} prizeBadges
+ * @property {WonPrize[]} [prizes]
  * @property {PowerUpType[]} stocking
  * @property {boolean} skipNextTurn
  * @property {number} extraTurnsQueued

@@ -75,6 +75,8 @@ describe('Flip Match Royale 38-tile Engine', () => {
 		expect(state.tiles[pairTiles[0].index].state).toBe('matched');
 		expect(state.tiles[pairTiles[1].index].state).toBe('matched');
 		expect(state.players[active].prizeBadges).toBe(1);
+		expect(state.players[active].prizes).toHaveLength(1);
+		expect(state.players[active].prizes?.[0].id).toBe('prize-01');
 		expect(state.remainingPrizePairs).toBe(PRIZE_PAIR_COUNT - 1);
 		expect(state.activePlayerId).not.toBe(active);
 	});
