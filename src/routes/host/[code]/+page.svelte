@@ -74,6 +74,19 @@
 		return landmineEvt?.affectedTiles ?? [];
 	});
 
+	/**
+	 * Monotonically applies a newer GameState from POST responses or Firestore snapshots.
+	 * @param {GameState | null | undefined} next
+	 */
+	function applyState(next) {
+		if (!next) return;
+		if (!game || next.updatedAt >= game.updatedAt) {
+			game = next;
+			loading = false;
+			notFound = false;
+		}
+	}
+
 	// Load host session, 3D FX preference & construct join URL on browser
 	$effect(() => {
 		const roomCode = code;
@@ -99,8 +112,7 @@
 					game = null;
 					notFound = true;
 				} else {
-					game = state;
-					notFound = false;
+					applyState(state);
 				}
 			},
 			(err) => {
@@ -118,7 +130,9 @@
 		const token = hostToken;
 		const roomCode = code;
 		const timer = setTimeout(() => {
-			apiClearMismatch(roomCode, { hostToken: token }).catch(() => {});
+			apiClearMismatch(roomCode, { hostToken: token })
+				.then((res) => applyState(res?.state))
+				.catch(() => {});
 		}, 2200);
 		return () => clearTimeout(timer);
 	});
@@ -135,9 +149,11 @@
 			nowMs = Date.now();
 			if (nowMs >= endsAt && !resolveSent && token) {
 				resolveSent = true;
-				apiResolveBlockWindow(roomCode, { hostToken: token }).catch(() => {
-					resolveSent = false;
-				});
+				apiResolveBlockWindow(roomCode, { hostToken: token })
+					.then((res) => applyState(res?.state))
+					.catch(() => {
+						resolveSent = false;
+					});
 			}
 		}, 100);
 
@@ -238,7 +254,10 @@
 		actionBusy = true;
 		errorBanner = '';
 		try {
-			await fn();
+			const res = await fn();
+			if (res && typeof res === 'object' && 'state' in res) {
+				applyState(res.state);
+			}
 		} catch (err) {
 			errorBanner = err instanceof Error ? err.message : 'Action failed';
 		} finally {

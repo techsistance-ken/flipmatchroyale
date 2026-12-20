@@ -1,8 +1,24 @@
 // Browser-side Firebase. Import from components/pages only (not server code).
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore';
+import {
+	getFirestore,
+	initializeFirestore,
+	connectFirestoreEmulator
+} from 'firebase/firestore';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { env } from '$env/dynamic/public';
+
+const isBrowser = typeof window !== 'undefined';
+const userAgent = isBrowser ? navigator.userAgent : '';
+
+/**
+ * Detects iOS / iPadOS (all iOS browsers use WebKit, where Firestore WebChannel
+ * streaming frequently stalls behind iCloud Private Relay, HTTP/3, or screen sleep).
+ */
+export const isIOS =
+	isBrowser &&
+	(/iPad|iPhone|iPod/.test(userAgent) ||
+		(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 
 const app =
 	getApps()[0] ??
@@ -14,12 +30,29 @@ const app =
 		appId: env.PUBLIC_FIREBASE_APP_ID
 	});
 
-export const db = getFirestore(app);
+/**
+ * On iOS WebKit, force HTTP long-polling with a short timeout so updates never
+ * stall on buffered WebChannel streams. (Cannot be passed in Node/SSR.)
+ */
+function createFirestore() {
+	if (isIOS) {
+		try {
+			return initializeFirestore(app, {
+				experimentalForceLongPolling: true,
+				experimentalLongPollingOptions: { timeoutSeconds: 15 }
+			});
+		} catch {
+			// Already initialized (e.g. Vite HMR)
+		}
+	}
+	return getFirestore(app);
+}
+
+export const db = createFirestore();
 export const storage = getStorage(app);
 
 if (env.PUBLIC_FIREBASE_USE_EMULATOR === 'true') {
 	const configuredHost = env.PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
-	const isBrowser = typeof window !== 'undefined';
 	const browserHost = isBrowser ? window.location.hostname : '';
 	const isRemoteClient =
 		isBrowser && browserHost !== '' && browserHost !== 'localhost' && browserHost !== '127.0.0.1';

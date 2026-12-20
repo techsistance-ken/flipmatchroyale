@@ -1,5 +1,5 @@
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '$lib/firebase/client.js';
+import { doc, getDoc, getDocFromServer, onSnapshot } from 'firebase/firestore';
+import { db, isIOS } from '$lib/firebase/client.js';
 
 /**
  * @typedef {import('$lib/game/types.js').GameState} GameState
@@ -53,6 +53,9 @@ export function loadPlayerSession(code) {
 
 /**
  * Subscribes read-only to `games/{code}` via Firestore onSnapshot.
+ * Includes wake/visibility recovery (so phones waking from sleep snap to live
+ * state immediately) and a lightweight iOS staleness safety net in case iOS
+ * WebKit / iCloud Private Relay buffers a stream.
  * @param {string} code
  * @param {(state: GameState | null) => void} onData
  * @param {(err: Error) => void} [onError]
@@ -60,22 +63,124 @@ export function loadPlayerSession(code) {
  */
 export function subscribeToGame(code, onData, onError) {
 	const ref = doc(db, 'games', code.toUpperCase());
-	return onSnapshot(
+	let disposed = false;
+	let inFlightRefresh = false;
+	let lastServerSyncAt = 0;
+	let lastDeliveredUpdatedAt = -1;
+	/** @type {boolean | null} */
+	let lastDeliveredExists = null;
+	/** @type {GameState['status'] | null} */
+	let lastKnownStatus = null;
+
+	/**
+	 * @param {GameState | null} next
+	 * @param {boolean} fromServer
+	 */
+	function deliver(next, fromServer) {
+		if (disposed) return;
+		if (fromServer) {
+			lastServerSyncAt = Date.now();
+		}
+		if (!next) {
+			if (lastDeliveredExists === false) return;
+			lastDeliveredExists = false;
+			lastDeliveredUpdatedAt = -1;
+			lastKnownStatus = null;
+			onData(null);
+			return;
+		}
+		const ts = typeof next.updatedAt === 'number' ? next.updatedAt : 0;
+		if (lastDeliveredExists === true && ts <= lastDeliveredUpdatedAt) {
+			return;
+		}
+		lastDeliveredExists = true;
+		lastDeliveredUpdatedAt = ts;
+		lastKnownStatus = next.status;
+		onData(next);
+	}
+
+	async function refreshFromServer() {
+		if (disposed || inFlightRefresh) return;
+		inFlightRefresh = true;
+		try {
+			const snap = await getDocFromServer(ref).catch(() => getDoc(ref));
+			if (disposed) return;
+			if (!snap.exists()) {
+				if (!snap.metadata.fromCache) {
+					deliver(null, true);
+				}
+			} else {
+				deliver(/** @type {GameState} */ (snap.data()), !snap.metadata.fromCache);
+			}
+		} catch {
+			// Best-effort catch-up; onSnapshot remains primary listener.
+		} finally {
+			inFlightRefresh = false;
+		}
+	}
+
+	const unsub = onSnapshot(
 		ref,
 		(snap) => {
 			if (!snap.exists()) {
 				// Ignore initial offline/unreached cache misses so a slow or unreachable
 				// Firestore connection doesn't falsely flash "Room Not Found".
 				if (snap.metadata.fromCache) return;
-				onData(null);
+				deliver(null, true);
 			} else {
-				onData(/** @type {GameState} */ (snap.data()));
+				deliver(/** @type {GameState} */ (snap.data()), !snap.metadata.fromCache);
 			}
 		},
 		(err) => {
 			if (onError) onError(err);
 		}
 	);
+
+	// Snap immediately when a phone wakes from sleep, returns from camera/another app, or regains Wi-Fi
+	const handleVisibility = () => {
+		if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+			refreshFromServer();
+		}
+	};
+	const handleWake = () => {
+		refreshFromServer();
+	};
+
+	if (typeof document !== 'undefined') {
+		document.addEventListener('visibilitychange', handleVisibility);
+	}
+	if (typeof window !== 'undefined') {
+		window.addEventListener('pageshow', handleWake);
+		window.addEventListener('online', handleWake);
+	}
+
+	// Lightweight iOS safety net: if onSnapshot is quiet for >3s while the tab is visible
+	// and the round isn't over, do a single server fetch so iOS never lags behind.
+	/** @type {ReturnType<typeof setInterval> | null} */
+	let iosSafetyInterval = null;
+	if (isIOS && typeof window !== 'undefined') {
+		iosSafetyInterval = setInterval(() => {
+			if (disposed) return;
+			if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+			if (lastKnownStatus === 'finished') return;
+			if (Date.now() - lastServerSyncAt >= 3000) {
+				refreshFromServer();
+			}
+		}, 3000);
+	}
+
+	return () => {
+		disposed = true;
+		unsub();
+		if (iosSafetyInterval) clearInterval(iosSafetyInterval);
+		if (typeof document !== 'undefined') {
+			document.removeEventListener('visibilitychange', handleVisibility);
+		}
+		if (typeof window !== 'undefined') {
+			window.removeEventListener('pageshow', handleWake);
+			window.removeEventListener('online', handleWake);
+		}
+	};
 }
 
 /**

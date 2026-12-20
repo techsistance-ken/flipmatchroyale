@@ -395,13 +395,14 @@
 <style>
 	.tile-scene {
 		perspective: 580px;
+		-webkit-perspective: 580px;
 	}
 
 	.tile-inner {
 		position: relative;
 		transform-style: preserve-3d;
+		-webkit-transform-style: preserve-3d;
 		transition: transform 720ms cubic-bezier(0.4, 0, 0.2, 1);
-		will-change: transform;
 	}
 
 	.tile-inner-fast {
@@ -412,8 +413,10 @@
 		transform: rotateY(32deg) scale(1.06);
 	}
 
-	.tile-scene:hover .tile-hoverable:not(.is-revealed) {
-		transform: translateY(-5px) rotateX(12deg) rotateY(-10deg) scale(1.03);
+	@media (hover: hover) and (pointer: fine) {
+		.tile-scene:hover .tile-hoverable:not(.is-revealed) {
+			transform: translateY(-5px) rotateX(12deg) rotateY(-10deg) scale(1.03);
+		}
 	}
 
 	.tile-scene:active .tile-hoverable:not(.is-revealed) {

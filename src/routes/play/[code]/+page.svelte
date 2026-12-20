@@ -89,6 +89,21 @@
 			: []
 	);
 
+	/**
+	 * Monotonically applies a newer GameState (from either an immediate POST response
+	 * or a Firestore snapshot) so own actions update instantaneously without waiting
+	 * for the Firestore listener round-trip.
+	 * @param {GameState | null | undefined} next
+	 */
+	function applyState(next) {
+		if (!next) return;
+		if (!game || next.updatedAt >= game.updatedAt) {
+			game = next;
+			loading = false;
+			notFound = false;
+		}
+	}
+
 	// Subscribe to room & restore saved player session + 3D FX preference
 	$effect(() => {
 		const roomCode = code;
@@ -113,8 +128,7 @@
 					game = null;
 					notFound = true;
 				} else {
-					game = state;
-					notFound = false;
+					applyState(state);
 				}
 			},
 			(err) => {
@@ -140,7 +154,9 @@
 				apiResolveBlockWindow(roomCode, {
 					playerId: currentSession.playerId,
 					playerToken: currentSession.playerToken
-				}).catch(() => {});
+				})
+					.then((res) => applyState(res?.state))
+					.catch(() => {});
 			}
 		}, 100);
 		return () => clearInterval(interval);
@@ -166,6 +182,7 @@
 			};
 			savePlayerSession(code, nextSession);
 			session = nextSession;
+			applyState(res?.state);
 		} catch (err) {
 			joinError = err instanceof Error ? err.message : 'Could not join room';
 		} finally {
@@ -179,7 +196,10 @@
 		busy = true;
 		feedbackError = '';
 		try {
-			await fn();
+			const res = await fn();
+			if (res && typeof res === 'object' && 'state' in res) {
+				applyState(res.state);
+			}
 		} catch (err) {
 			feedbackError = err instanceof Error ? err.message : 'Action failed';
 		} finally {
@@ -446,8 +466,8 @@
 	{:else}
 		<!-- PLAYER CONTROLLER HUD -->
 		<div class="mx-auto max-w-lg space-y-4 pb-8">
-			<!-- Sticky Top Identity & Score Bar -->
-			<header class="sticky top-2 z-20 flex items-center justify-between rounded-2xl border border-amber-400/35 bg-slate-950/90 px-4 py-3 shadow-xl backdrop-blur-md">
+			<!-- Sticky Top Identity & Score Bar (solid bg avoids iOS Safari backdrop-blur jank over 3D grid) -->
+			<header class="sticky top-2 z-20 flex items-center justify-between rounded-2xl border border-amber-400/35 bg-slate-950/95 px-4 py-3 shadow-xl">
 				<div class="min-w-0">
 					<div class="text-[11px] font-bold tracking-wider text-amber-300 uppercase">
 						Room {game.code} · {pack.name}
@@ -650,7 +670,7 @@
 		{#if game.status === 'challenge_pending' && game.pendingChallenge}
 			{@const isMyChallenge = game.pendingChallenge.playerId === me.id}
 			{@const chalPlayer = game.players[game.pendingChallenge.playerId]}
-			<div class="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+			<div class="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-4">
 				<div
 					class="w-full max-w-sm rounded-3xl border-2 p-6 text-center shadow-2xl
 						{isMyChallenge
@@ -679,7 +699,7 @@
 		<!-- PERSONALIZED EVENT POPUP: centered modal for YOUR / board-wide events, compact toast for others -->
 		{#if alertBanner && game.status !== 'block_window' && game.status !== 'challenge_pending' && game.status !== 'mulligan_pending'}
 			{#if alertBanner.isModal}
-				<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]">
+				<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
 					<button
 						type="button"
 						onclick={() => (alertBanner = null)}
@@ -724,7 +744,7 @@
 				<button
 					type="button"
 					onclick={() => (alertBanner = null)}
-					class="fixed inset-x-3 top-16 z-40 mx-auto flex max-w-md cursor-pointer items-center gap-2.5 rounded-2xl border border-white/25 bg-slate-950/95 px-3.5 py-2.5 text-left text-white shadow-xl backdrop-blur-md"
+					class="fixed inset-x-3 top-16 z-40 mx-auto flex max-w-md cursor-pointer items-center gap-2.5 rounded-2xl border border-white/25 bg-slate-950/95 px-3.5 py-2.5 text-left text-white shadow-xl"
 				>
 					<span class="text-2xl">{alertBanner.icon}</span>
 					<div class="min-w-0 flex-1">
@@ -773,7 +793,7 @@
 		<!-- MODAL 2: MULLIGAN REACTIVE PROMPT -->
 		{#if game.status === 'mulligan_pending' && game.pendingMulligan && game.pendingMulligan.playerId === me.id && session}
 			{@const currentAuth = { playerId: session.playerId, playerToken: session.playerToken }}
-			<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm">
+			<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4">
 				<div class="w-full max-w-sm rounded-3xl border-2 border-sky-400 bg-slate-950 p-6 text-center shadow-2xl">
 					<div class="text-5xl">{game.pendingMulligan.icon}</div>
 					<h3 class="mt-2 text-2xl font-black text-white">{game.pendingMulligan.title}</h3>
@@ -803,7 +823,7 @@
 		<!-- MODAL 3: URGENT 10-SECOND "BLOCK IT!" WINDOW -->
 		{#if game.status === 'block_window' && game.blockWindow && session}
 			{@const currentAuth = { playerId: session.playerId, playerToken: session.playerToken }}
-			<div class="fixed inset-0 z-50 flex items-center justify-center bg-red-950/95 p-4 backdrop-blur-md">
+			<div class="fixed inset-0 z-50 flex items-center justify-center bg-red-950/95 p-4">
 				<div class="w-full max-w-sm rounded-3xl border-4 border-red-400 bg-slate-950 p-6 text-center shadow-2xl">
 					<div class="text-5xl">{pack.startOver.icon}</div>
 					<h3 class="mt-2 text-3xl font-black text-red-400">{pack.ui.blockWindowTitle}</h3>
