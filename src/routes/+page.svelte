@@ -7,12 +7,14 @@
 		saveHostSession,
 		savePlayerSession
 	} from '$lib/client/gameApi.js';
+	import HowToPlayModal from '$lib/components/HowToPlayModal.svelte';
 
 	const themePacks = listThemePacks();
 
 	let selectedThemeId = $state(DEFAULT_THEME_PACK_ID);
 	let creating = $state(false);
 	let createError = $state('');
+	let howToPlayOpen = $state(false);
 
 	let joinCode = $state('');
 	let playerName = $state('');
@@ -143,6 +145,14 @@
 						>
 							{creating ? 'Setting up TV Board…' : 'Host New Game →'}
 						</button>
+
+						<button
+							type="button"
+							onclick={() => (howToPlayOpen = true)}
+							class="w-full cursor-pointer rounded-2xl border border-amber-400/45 bg-amber-400/10 px-6 py-3 text-sm font-extrabold text-amber-200 transition hover:bg-amber-400/20 active:scale-[0.99]"
+						>
+							📖 How to Play (TV Walkthrough)
+						</button>
 					</form>
 				</div>
 
@@ -236,4 +246,10 @@
 			</section>
 		</div>
 	</div>
+
+	<HowToPlayModal
+		open={howToPlayOpen}
+		pack={previewPack}
+		onClose={() => (howToPlayOpen = false)}
+	/>
 </div>

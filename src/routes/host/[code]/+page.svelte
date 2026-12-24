@@ -16,6 +16,7 @@
 		subscribeToGame
 	} from '$lib/client/gameApi.js';
 	import DebugHud from '$lib/components/DebugHud.svelte';
+	import HowToPlayModal from '$lib/components/HowToPlayModal.svelte';
 	import QrCode from '$lib/components/QrCode.svelte';
 	import TileBoard from '$lib/components/TileBoard.svelte';
 
@@ -40,6 +41,7 @@
 	);
 	let lastHostAlertId = $state('');
 	let seenInitialHostSnapshot = $state(false);
+	let howToPlayOpen = $state(false);
 	let manualDebugOpen = $state(false);
 	let debugDismissed = $state(false);
 	let debugOpen = $derived(
@@ -369,9 +371,18 @@
 					</div>
 					<h1 class="text-2xl font-black xl:text-5xl">Flip Match Royale</h1>
 				</div>
-				<div class="rounded-2xl border border-amber-400/40 bg-slate-950/75 px-4 py-1.5 text-right xl:px-6 xl:py-3">
-					<div class="text-[10px] font-bold tracking-widest text-amber-300 uppercase xl:text-[11px]">Room Code</div>
-					<div class="font-mono text-3xl font-black tracking-[0.2em] text-white xl:text-4xl">{game.code}</div>
+				<div class="flex items-center gap-2.5 xl:gap-3">
+					<button
+						type="button"
+						onclick={() => (howToPlayOpen = true)}
+						class="cursor-pointer rounded-2xl border border-amber-400/45 bg-amber-400/15 px-3.5 py-2 text-xs font-extrabold text-amber-200 transition hover:bg-amber-400/25 xl:px-5 xl:py-3 xl:text-sm"
+					>
+						📖 How to Play
+					</button>
+					<div class="rounded-2xl border border-amber-400/40 bg-slate-950/75 px-4 py-1.5 text-right xl:px-6 xl:py-3">
+						<div class="text-[10px] font-bold tracking-widest text-amber-300 uppercase xl:text-[11px]">Room Code</div>
+						<div class="font-mono text-3xl font-black tracking-[0.2em] text-white xl:text-4xl">{game.code}</div>
+					</div>
 				</div>
 			</header>
 
@@ -848,6 +859,12 @@
 			</div>
 		{/if}
 	{/if}
+
+	<HowToPlayModal
+		open={howToPlayOpen}
+		{pack}
+		onClose={() => (howToPlayOpen = false)}
+	/>
 
 	<DebugHud
 		open={debugOpen}
