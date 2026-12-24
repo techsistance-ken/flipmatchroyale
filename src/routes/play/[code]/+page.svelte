@@ -3,15 +3,19 @@
 	import { getThemePack } from '$lib/themes/index.js';
 	import { isEligibleToBlockStartOver } from '$lib/game/engine.js';
 	import {
+		apiClearMismatch,
 		apiFlipTile,
 		apiJoinGame,
 		apiResolveBlockWindow,
 		apiResolveMulligan,
 		apiUsePowerUp,
 		loadPlayerSession,
+		notifyStateApplied,
+		requestGameRefresh,
 		savePlayerSession,
 		subscribeToGame
 	} from '$lib/client/gameApi.js';
+	import DebugHud from '$lib/components/DebugHud.svelte';
 	import TileBoard from '$lib/components/TileBoard.svelte';
 
 	/** @typedef {import('$lib/game/types.js').GameState} GameState */
@@ -45,6 +49,34 @@
 	);
 	let lastAlertEventId = $state('');
 	let seenInitialSnapshot = $state(false);
+	let manualDebugOpen = $state(false);
+	let debugDismissed = $state(false);
+	let debugOpen = $derived(
+		manualDebugOpen || (!debugDismissed && page.url.searchParams.get('debug') === '1')
+	);
+	let headerTapCount = 0;
+	let headerTapResetAt = 0;
+	/** @type {ReturnType<typeof setTimeout> | null} */
+	let alertDismissTimer = null;
+
+	function handleSecretDebugTap() {
+		const now = Date.now();
+		if (now > headerTapResetAt) {
+			headerTapCount = 0;
+		}
+		headerTapCount += 1;
+		headerTapResetAt = now + 2500;
+		if (headerTapCount >= 5) {
+			headerTapCount = 0;
+			if (debugOpen) {
+				manualDebugOpen = false;
+				debugDismissed = true;
+			} else {
+				manualDebugOpen = true;
+				debugDismissed = false;
+			}
+		}
+	}
 
 	let pack = $derived(getThemePack(game?.themePackId ?? 'holiday-2026'));
 
@@ -91,18 +123,29 @@
 
 	/**
 	 * Monotonically applies a newer GameState (from either an immediate POST response
-	 * or a Firestore snapshot) so own actions update instantaneously without waiting
-	 * for the Firestore listener round-trip.
+	 * or a Firestore/HTTP sync) so own actions update instantaneously without waiting
+	 * for the Firestore listener round-trip, and duplicate snapshots don't re-render.
 	 * @param {GameState | null | undefined} next
+	 * @param {boolean} [fromPost]
 	 */
-	function applyState(next) {
+	function applyState(next, fromPost = false) {
 		if (!next) return;
-		if (!game || next.updatedAt >= game.updatedAt) {
+		if (fromPost && typeof next.updatedAt === 'number') {
+			notifyStateApplied(code, next.updatedAt);
+		}
+		if (!game || next.updatedAt > game.updatedAt) {
 			game = next;
 			loading = false;
 			notFound = false;
 		}
 	}
+
+	// Ensure alert dismiss timer is cleaned up only on unmount (not on every game update)
+	$effect(() => {
+		return () => {
+			if (alertDismissTimer) clearTimeout(alertDismissTimer);
+		};
+	});
 
 	// Subscribe to room & restore saved player session + 3D FX preference
 	$effect(() => {
@@ -139,24 +182,64 @@
 		return () => unsub();
 	});
 
-	// Block window live ticker on phone (with fallback resolve if host tab lags)
+	// Fallback auto-clear for mismatch_reveal in case the Host TV tab slept, lost Wi-Fi, or has no hostToken.
+	// Host fires at 2.2s; active player backs it up at 3.6s, spectators at 5.2s, with retry if still stuck.
+	$effect(() => {
+		if (!game || !session) return;
+		if (game.status !== 'playing' || game.turnPhase !== 'mismatch_reveal') return;
+		const currentSession = session;
+		const roomCode = code;
+		const initialDelay = game.activePlayerId === currentSession.playerId ? 3600 : 5200;
+		let cancelled = false;
+		/** @type {ReturnType<typeof setTimeout> | null} */
+		let timer = null;
+
+		const attemptClear = () => {
+			if (cancelled) return;
+			apiClearMismatch(roomCode, {
+				playerId: currentSession.playerId,
+				playerToken: currentSession.playerToken
+			})
+				.then((res) => applyState(res?.state, true))
+				.catch(() => {
+					if (!cancelled) {
+						timer = setTimeout(attemptClear, 3000);
+					}
+				});
+		};
+
+		timer = setTimeout(attemptClear, initialDelay);
+		return () => {
+			cancelled = true;
+			if (timer) clearTimeout(timer);
+		};
+	});
+
+	// Block window live ticker on phone (with retrying fallback resolve if host tab lags)
 	$effect(() => {
 		if (!game || game.status !== 'block_window' || game.blockWindow?.status !== 'open') return;
 		const endsAt = game.blockWindow.endsAt;
 		const currentSession = session;
 		const roomCode = code;
-		let fallbackSent = false;
+		let fallbackInFlight = false;
+		let nextFallbackAt = endsAt + 1200;
 
 		const interval = setInterval(() => {
 			nowMs = Date.now();
-			if (nowMs >= endsAt + 1200 && !fallbackSent && currentSession) {
-				fallbackSent = true;
+			if (nowMs >= nextFallbackAt && !fallbackInFlight && currentSession) {
+				fallbackInFlight = true;
 				apiResolveBlockWindow(roomCode, {
 					playerId: currentSession.playerId,
 					playerToken: currentSession.playerToken
 				})
-					.then((res) => applyState(res?.state))
-					.catch(() => {});
+					.then((res) => applyState(res?.state, true))
+					.catch(() => {
+						// Retry if client clock was slightly ahead of server endsAt
+						nextFallbackAt = Date.now() + 1500;
+					})
+					.finally(() => {
+						fallbackInFlight = false;
+					});
 			}
 		}, 100);
 		return () => clearInterval(interval);
@@ -182,7 +265,7 @@
 			};
 			savePlayerSession(code, nextSession);
 			session = nextSession;
-			applyState(res?.state);
+			applyState(res?.state, true);
 		} catch (err) {
 			joinError = err instanceof Error ? err.message : 'Could not join room';
 		} finally {
@@ -198,10 +281,12 @@
 		try {
 			const res = await fn();
 			if (res && typeof res === 'object' && 'state' in res) {
-				applyState(res.state);
+				applyState(res.state, true);
 			}
 		} catch (err) {
 			feedbackError = err instanceof Error ? err.message : 'Action failed';
+			// Immediately sync from server in case the server committed before a timeout/drop
+			requestGameRefresh(code, 'post_error');
 		} finally {
 			busy = false;
 		}
@@ -302,10 +387,10 @@
 			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined,
 			isModal
 		};
-		const timer = setTimeout(() => {
+		if (alertDismissTimer) clearTimeout(alertDismissTimer);
+		alertDismissTimer = setTimeout(() => {
 			if (alertBanner?.id === bannerId) alertBanner = null;
 		}, isModal ? 5800 : 3800);
-		return () => clearTimeout(timer);
 	});
 
 	// Clear any armed/pending tile selection once it's no longer your turn or that tile is no longer hidden
@@ -349,6 +434,7 @@
 	async function confirmArmedFlip() {
 		if (!session || !canFlipNow || armedTileIndex === null || busy) return;
 		const index = armedTileIndex;
+		const prevUpdatedAt = game?.updatedAt ?? -1;
 		armedTileIndex = null;
 		pendingFlipIndex = index;
 		if (typeof navigator !== 'undefined' && navigator.vibrate) {
@@ -356,8 +442,8 @@
 		}
 		const auth = { playerId: session.playerId, playerToken: session.playerToken };
 		await runAction(() => apiFlipTile(code, index, auth));
-		// Fallback clear in case the request errored (normally cleared when onSnapshot reveals the tile)
-		if (feedbackError) {
+		// Clear pending spinner if the request errored OR state already updated (including non-actionable landmine swaps)
+		if (feedbackError || (game?.updatedAt ?? -1) > prevUpdatedAt || !canFlipNow) {
 			pendingFlipIndex = null;
 		}
 	}
@@ -469,9 +555,13 @@
 			<!-- Sticky Top Identity & Score Bar (solid bg avoids iOS Safari backdrop-blur jank over 3D grid) -->
 			<header class="sticky top-2 z-20 flex items-center justify-between rounded-2xl border border-amber-400/35 bg-slate-950/95 px-4 py-3 shadow-xl">
 				<div class="min-w-0">
-					<div class="text-[11px] font-bold tracking-wider text-amber-300 uppercase">
+					<button
+						type="button"
+						onclick={handleSecretDebugTap}
+						class="block text-left text-[11px] font-bold tracking-wider text-amber-300 uppercase"
+					>
 						Room {game.code} · {pack.name}
-					</div>
+					</button>
 					<div class="truncate text-lg font-black text-white">{me.name}</div>
 				</div>
 				<div class="flex items-center gap-2">
@@ -858,4 +948,24 @@
 			</div>
 		{/if}
 	{/if}
+
+	<DebugHud
+		open={debugOpen}
+		{code}
+		role="player"
+		{busy}
+		{pendingFlipIndex}
+		gameStatus={game?.status ?? null}
+		turnPhase={game?.turnPhase ?? null}
+		gameUpdatedAt={game?.updatedAt ?? null}
+		onClose={() => {
+			manualDebugOpen = false;
+			debugDismissed = true;
+		}}
+		onResetBusy={() => {
+			busy = false;
+			pendingFlipIndex = null;
+			feedbackError = '';
+		}}
+	/>
 </div>

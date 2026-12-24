@@ -5,7 +5,6 @@ import {
 	initializeFirestore,
 	connectFirestoreEmulator
 } from 'firebase/firestore';
-import { getStorage, connectStorageEmulator } from 'firebase/storage';
 import { env } from '$env/dynamic/public';
 
 const isBrowser = typeof window !== 'undefined';
@@ -49,7 +48,6 @@ function createFirestore() {
 }
 
 export const db = createFirestore();
-export const storage = getStorage(app);
 
 if (env.PUBLIC_FIREBASE_USE_EMULATOR === 'true') {
 	const configuredHost = env.PUBLIC_FIREBASE_EMULATOR_HOST || '127.0.0.1';
@@ -70,7 +68,6 @@ if (env.PUBLIC_FIREBASE_USE_EMULATOR === 'true') {
 
 	try {
 		connectFirestoreEmulator(db, fsHost, fsPort);
-		connectStorageEmulator(storage, isRemoteClient ? browserHost : configuredHost, 9199);
 	} catch {
 		// Already connected (e.g. module re-evaluated by Vite HMR).
 	}

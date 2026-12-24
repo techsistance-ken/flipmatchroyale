@@ -119,6 +119,31 @@ export function errorResponse(err) {
 }
 
 /**
+ * Produces a strictly monotonic timestamp greater than `state.updatedAt` so
+ * clients can safely deduplicate POST responses vs. Firestore snapshots with `>`.
+ * @param {GameState} state
+ * @returns {number}
+ */
+function monotonicNow(state) {
+	return Math.max(Date.now(), (state.updatedAt ?? 0) + 1);
+}
+
+/**
+ * Reads only the public `games/{code}` document (never touches `gameSecrets/{code}`).
+ * Used as a same-origin HTTPS fallback when a client's direct Firestore connection
+ * is stalled or blocked by a corporate proxy / iOS WebKit sleep.
+ * @param {string} rawCode
+ * @returns {Promise<GameState | null>}
+ */
+export async function getPublicRoomState(rawCode) {
+	const code = normalizeCode(rawCode);
+	if (!code) throw new HttpError(400, 'Invalid room code');
+	const snap = await adminDb.collection('games').doc(code).get();
+	if (!snap.exists) return null;
+	return /** @type {GameState} */ (snap.data());
+}
+
+/**
  * Runs an atomic Firestore transaction over both `games/{code}` and `gameSecrets/{code}`.
  * @template T
  * @param {string} rawCode
@@ -200,7 +225,7 @@ export async function joinRoom(code, name) {
 	const playerToken = randomToken();
 
 	return mutateGame(code, ({ state, secret }) => {
-		const nextState = addPlayerToLobby(state, playerId, name, Date.now());
+		const nextState = addPlayerToLobby(state, playerId, name, monotonicNow(state));
 		const nextSecret = {
 			...secret,
 			playerTokenHashes: {
@@ -220,18 +245,18 @@ export async function joinRoom(code, name) {
  * Host starts the game (or starts a fresh rematch).
  * @param {string} code
  * @param {string | null} hostToken
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function startRoomGame(code, hostToken) {
 	return mutateGame(code, ({ state, secret }) => {
 		if (!verifyToken(hostToken, secret.hostTokenHash)) {
 			throw new HttpError(403, 'Host authorization required');
 		}
-		const { state: nextState, secretBoard } = startGame(state, Date.now());
+		const { state: nextState, secretBoard } = startGame(state, monotonicNow(state));
 		return {
 			state: nextState,
 			secret: { ...secret, board: secretBoard },
-			result: { ok: true }
+			result: { ok: true, state: nextState }
 		};
 	});
 }
@@ -241,7 +266,7 @@ export async function startRoomGame(code, hostToken) {
  * @param {string} code
  * @param {number} tileIndex
  * @param {{ hostToken: string | null, playerToken: string | null, playerId: string | null }} auth
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function flipRoomTile(code, tileIndex, auth) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -266,12 +291,12 @@ export async function flipRoomTile(code, tileIndex, auth) {
 			secret.board,
 			actorId,
 			tileIndex,
-			Date.now()
+			monotonicNow(state)
 		);
 		return {
 			state: nextState,
 			secret: { ...secret, board: secretBoard },
-			result: { ok: true }
+			result: { ok: true, state: nextState }
 		};
 	});
 }
@@ -280,7 +305,7 @@ export async function flipRoomTile(code, tileIndex, auth) {
  * Clears revealed mismatched tiles after viewing pause.
  * @param {string} code
  * @param {{ hostToken: string | null, playerToken: string | null, playerId: string | null }} auth
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function clearRoomMismatch(code, auth) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -291,11 +316,11 @@ export async function clearRoomMismatch(code, auth) {
 			throw new HttpError(403, 'Authorization required');
 		}
 		if (state.status !== 'playing' || state.turnPhase !== 'mismatch_reveal') {
-			// Idempotent no-op if already cleared by another client
-			return { result: { ok: true } };
+			// Idempotent no-op if already cleared by another client; still return latest public state
+			return { result: { ok: true, state } };
 		}
-		const nextState = clearMismatch(state, Date.now());
-		return { state: nextState, result: { ok: true } };
+		const nextState = clearMismatch(state, monotonicNow(state));
+		return { state: nextState, result: { ok: true, state: nextState } };
 	});
 }
 
@@ -304,15 +329,15 @@ export async function clearRoomMismatch(code, auth) {
  * @param {string} code
  * @param {'success' | 'fail'} outcome
  * @param {string | null} hostToken
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function resolveRoomChallenge(code, outcome, hostToken) {
 	return mutateGame(code, ({ state, secret }) => {
 		if (!verifyToken(hostToken, secret.hostTokenHash)) {
 			throw new HttpError(403, 'Only the Host can resolve challenges');
 		}
-		const nextState = resolveChallenge(state, outcome, Date.now());
-		return { state: nextState, result: { ok: true } };
+		const nextState = resolveChallenge(state, outcome, monotonicNow(state));
+		return { state: nextState, result: { ok: true, state: nextState } };
 	});
 }
 
@@ -321,7 +346,7 @@ export async function resolveRoomChallenge(code, outcome, hostToken) {
  * @param {string} code
  * @param {'use' | 'accept'} decision
  * @param {{ hostToken: string | null, playerToken: string | null, playerId: string | null }} auth
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function resolveRoomMulligan(code, decision, auth) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -345,12 +370,12 @@ export async function resolveRoomMulligan(code, decision, auth) {
 			secret.board,
 			actorId,
 			decision,
-			Date.now()
+			monotonicNow(state)
 		);
 		return {
 			state: nextState,
 			secret: { ...secret, board: secretBoard },
-			result: { ok: true }
+			result: { ok: true, state: nextState }
 		};
 	});
 }
@@ -361,7 +386,7 @@ export async function resolveRoomMulligan(code, decision, auth) {
  * @param {PowerUpType} powerUpType
  * @param {string | null} targetPlayerId
  * @param {{ playerToken: string | null, playerId: string | null }} auth
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function useRoomPowerUp(code, powerUpType, targetPlayerId, auth) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -370,9 +395,9 @@ export async function useRoomPowerUp(code, powerUpType, targetPlayerId, auth) {
 		}
 		const nextState = usePowerUp(state, auth.playerId, powerUpType, {
 			targetPlayerId,
-			now: Date.now()
+			now: monotonicNow(state)
 		});
-		return { state: nextState, result: { ok: true } };
+		return { state: nextState, result: { ok: true, state: nextState } };
 	});
 }
 
@@ -380,7 +405,7 @@ export async function useRoomPowerUp(code, powerUpType, targetPlayerId, auth) {
  * Finalizes an expired 10-second Start Over block window (idempotent).
  * @param {string} code
  * @param {{ hostToken: string | null, playerToken: string | null, playerId: string | null }} auth
- * @returns {Promise<{ ok: true, resolved: boolean }>}
+ * @returns {Promise<{ ok: true, resolved: boolean, state: GameState }>}
  */
 export async function resolveRoomBlockWindow(code, auth) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -391,13 +416,17 @@ export async function resolveRoomBlockWindow(code, auth) {
 			throw new HttpError(403, 'Authorization required');
 		}
 		if (state.status !== 'block_window' || state.blockWindow?.status !== 'open') {
-			return { result: { ok: true, resolved: false } };
+			return { result: { ok: true, resolved: false, state } };
 		}
-		const { state: nextState, secretBoard } = resolveBlockWindow(state, secret.board, Date.now());
+		const { state: nextState, secretBoard } = resolveBlockWindow(
+			state,
+			secret.board,
+			monotonicNow(state)
+		);
 		return {
 			state: nextState,
 			secret: { ...secret, board: secretBoard },
-			result: { ok: true, resolved: true }
+			result: { ok: true, resolved: true, state: nextState }
 		};
 	});
 }
@@ -407,7 +436,7 @@ export async function resolveRoomBlockWindow(code, auth) {
  * @param {string} code
  * @param {'skip_turn' | 'rematch'} action
  * @param {string | null} hostToken
- * @returns {Promise<{ ok: true }>}
+ * @returns {Promise<{ ok: true, state: GameState }>}
  */
 export async function runHostAction(code, action, hostToken) {
 	return mutateGame(code, ({ state, secret }) => {
@@ -415,15 +444,15 @@ export async function runHostAction(code, action, hostToken) {
 			throw new HttpError(403, 'Host authorization required');
 		}
 		if (action === 'skip_turn') {
-			const nextState = hostSkipTurn(state, Date.now());
-			return { state: nextState, result: { ok: true } };
+			const nextState = hostSkipTurn(state, monotonicNow(state));
+			return { state: nextState, result: { ok: true, state: nextState } };
 		}
 		if (action === 'rematch') {
-			const { state: nextState, secretBoard } = startGame(state, Date.now());
+			const { state: nextState, secretBoard } = startGame(state, monotonicNow(state));
 			return {
 				state: nextState,
 				secret: { ...secret, board: secretBoard },
-				result: { ok: true }
+				result: { ok: true, state: nextState }
 			};
 		}
 		throw new HttpError(400, `Unknown host action: ${action}`);

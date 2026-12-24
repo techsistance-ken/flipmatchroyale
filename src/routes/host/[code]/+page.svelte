@@ -11,8 +11,11 @@
 		apiResolveMulligan,
 		apiStartGame,
 		loadHostSession,
+		notifyStateApplied,
+		requestGameRefresh,
 		subscribeToGame
 	} from '$lib/client/gameApi.js';
+	import DebugHud from '$lib/components/DebugHud.svelte';
 	import QrCode from '$lib/components/QrCode.svelte';
 	import TileBoard from '$lib/components/TileBoard.svelte';
 
@@ -37,6 +40,34 @@
 	);
 	let lastHostAlertId = $state('');
 	let seenInitialHostSnapshot = $state(false);
+	let manualDebugOpen = $state(false);
+	let debugDismissed = $state(false);
+	let debugOpen = $derived(
+		manualDebugOpen || (!debugDismissed && page.url.searchParams.get('debug') === '1')
+	);
+	let headerTapCount = 0;
+	let headerTapResetAt = 0;
+	/** @type {ReturnType<typeof setTimeout> | null} */
+	let hostAlertTimer = null;
+
+	function handleSecretDebugTap() {
+		const now = Date.now();
+		if (now > headerTapResetAt) {
+			headerTapCount = 0;
+		}
+		headerTapCount += 1;
+		headerTapResetAt = now + 2500;
+		if (headerTapCount >= 5) {
+			headerTapCount = 0;
+			if (debugOpen) {
+				manualDebugOpen = false;
+				debugDismissed = true;
+			} else {
+				manualDebugOpen = true;
+				debugDismissed = false;
+			}
+		}
+	}
 
 	let pack = $derived(getThemePack(game?.themePackId ?? 'holiday-2026'));
 
@@ -75,17 +106,29 @@
 	});
 
 	/**
-	 * Monotonically applies a newer GameState from POST responses or Firestore snapshots.
+	 * Monotonically applies a newer GameState from POST responses or Firestore/HTTP sync.
+	 * Uses strict `>` so a duplicate snapshot after a POST doesn't re-render or reset timers.
 	 * @param {GameState | null | undefined} next
+	 * @param {boolean} [fromPost]
 	 */
-	function applyState(next) {
+	function applyState(next, fromPost = false) {
 		if (!next) return;
-		if (!game || next.updatedAt >= game.updatedAt) {
+		if (fromPost && typeof next.updatedAt === 'number') {
+			notifyStateApplied(code, next.updatedAt);
+		}
+		if (!game || next.updatedAt > game.updatedAt) {
 			game = next;
 			loading = false;
 			notFound = false;
 		}
 	}
+
+	// Clean up host alert dismiss timer only on unmount
+	$effect(() => {
+		return () => {
+			if (hostAlertTimer) clearTimeout(hostAlertTimer);
+		};
+	});
 
 	// Load host session, 3D FX preference & construct join URL on browser
 	$effect(() => {
@@ -123,18 +166,33 @@
 		return () => unsub();
 	});
 
-	// Auto-clear mismatched tiles after a 2.2s viewing pause so the room can memorize them
+	// Auto-clear mismatched tiles after a 2.2s viewing pause, retrying on transient failure
+	// so a single network hiccup can never lock the room in `mismatch_reveal`.
 	$effect(() => {
 		if (!game || !hostToken) return;
 		if (game.status !== 'playing' || game.turnPhase !== 'mismatch_reveal') return;
 		const token = hostToken;
 		const roomCode = code;
-		const timer = setTimeout(() => {
+		let cancelled = false;
+		/** @type {ReturnType<typeof setTimeout> | null} */
+		let timer = null;
+
+		const attemptClear = () => {
+			if (cancelled) return;
 			apiClearMismatch(roomCode, { hostToken: token })
-				.then((res) => applyState(res?.state))
-				.catch(() => {});
-		}, 2200);
-		return () => clearTimeout(timer);
+				.then((res) => applyState(res?.state, true))
+				.catch(() => {
+					if (!cancelled) {
+						timer = setTimeout(attemptClear, 2500);
+					}
+				});
+		};
+
+		timer = setTimeout(attemptClear, 2200);
+		return () => {
+			cancelled = true;
+			if (timer) clearTimeout(timer);
+		};
 	});
 
 	// Smooth 10-second countdown ticker + automatic server resolution on expiry
@@ -143,16 +201,20 @@
 		const endsAt = game.blockWindow.endsAt;
 		const token = hostToken;
 		const roomCode = code;
-		let resolveSent = false;
+		let resolveInFlight = false;
+		let nextResolveAt = endsAt;
 
 		const interval = setInterval(() => {
 			nowMs = Date.now();
-			if (nowMs >= endsAt && !resolveSent && token) {
-				resolveSent = true;
+			if (nowMs >= nextResolveAt && !resolveInFlight && token) {
+				resolveInFlight = true;
 				apiResolveBlockWindow(roomCode, { hostToken: token })
-					.then((res) => applyState(res?.state))
+					.then((res) => applyState(res?.state, true))
 					.catch(() => {
-						resolveSent = false;
+						nextResolveAt = Date.now() + 1500;
+					})
+					.finally(() => {
+						resolveInFlight = false;
 					});
 			}
 		}, 100);
@@ -233,10 +295,10 @@
 			message: primary.message,
 			extraNote: secondary ? `${secondary.icon ?? ''} ${secondary.message}`.trim() : undefined
 		};
-		const t = setTimeout(() => {
+		if (hostAlertTimer) clearTimeout(hostAlertTimer);
+		hostAlertTimer = setTimeout(() => {
 			if (hostAlert?.id === bannerId) hostAlert = null;
 		}, 5800);
-		return () => clearTimeout(t);
 	});
 
 	function toggleFx3d() {
@@ -256,10 +318,11 @@
 		try {
 			const res = await fn();
 			if (res && typeof res === 'object' && 'state' in res) {
-				applyState(res.state);
+				applyState(res.state, true);
 			}
 		} catch (err) {
 			errorBanner = err instanceof Error ? err.message : 'Action failed';
+			requestGameRefresh(code, 'host_post_error');
 		} finally {
 			actionBusy = false;
 		}
@@ -461,9 +524,13 @@
 				<div class="flex items-center gap-2.5">
 					<span class="text-xl xl:text-2xl">{pack.ui.prizeBadgeIcon}</span>
 					<div>
-						<div class="text-[10px] font-bold tracking-wider text-amber-300 uppercase xl:text-xs">
+						<button
+							type="button"
+							onclick={handleSecretDebugTap}
+							class="block text-left text-[10px] font-bold tracking-wider text-amber-300 uppercase xl:text-xs"
+						>
 							{pack.name} · Room <span class="font-mono">{game.code}</span>
-						</div>
+						</button>
 						<div class="text-xs font-semibold text-white/80 xl:text-sm">
 							Pairs:
 							<span class="font-black text-emerald-300">{game.remainingPrizePairs}/12</span>
@@ -781,6 +848,24 @@
 			</div>
 		{/if}
 	{/if}
+
+	<DebugHud
+		open={debugOpen}
+		{code}
+		role="host"
+		busy={actionBusy}
+		gameStatus={game?.status ?? null}
+		turnPhase={game?.turnPhase ?? null}
+		gameUpdatedAt={game?.updatedAt ?? null}
+		onClose={() => {
+			manualDebugOpen = false;
+			debugDismissed = true;
+		}}
+		onResetBusy={() => {
+			actionBusy = false;
+			errorBanner = '';
+		}}
+	/>
 </div>
 
 <style>

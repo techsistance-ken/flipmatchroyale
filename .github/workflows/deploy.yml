@@ -120,6 +120,7 @@ jobs:
             --min-instances=0 \
             --max-instances=2 \
             --cpu=1 \
+            --cpu-boost \
             --memory=512Mi \
             --set-env-vars="${env_vars}"
           url="https://${SERVICE_NAME}-${{ vars.GCP_PROJECT_NUMBER }}.${REGION}.run.app"
