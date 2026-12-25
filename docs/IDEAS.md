@@ -4,6 +4,29 @@ Backlog of post-MVP ideas and enhancements surfaced during live playtesting. Eve
 
 ---
 
+## Live Playtest Notes (Dec 24, 2026)
+
+Played live with a real group—it worked reliably and was fun, with Action/Challenge tiles standing out as a highlight. Main friction was needing verbal explanation for a few mechanics. Top priorities for a v1.1 pass:
+
+1. **Remove (or Make Optional) "Start Over":**
+   - Adds too much rule complexity relative to the payoff.
+   - Cutting it (or gating it behind an off-by-default room toggle) removes 4 layers of rules at once: the Start Over pair, the `<= 3` pairs Mystery Prize rule, the 10-second reactive `"BLOCK IT!"` window, and the `Block Start Over` card (and its `1+` prize requirement).
+   - Leaves 3 intuitive Power-Ups (`Extra Turn`, `Steal a Prize`, `Mulligan`) and either a clean **6×6 (36-tile)** board or swapping the 2 slots for **2 more Action/Challenge tiles**.
+   - *(Supersedes item #3 below if Start Over is removed completely.)*
+2. **Surface Playable Power-Ups Above the Board on Mobile:**
+   - Players forgot to use `Extra Turn` and `Steal a Prize` because **Your Stocking** sits below the full tile board on phone screens (`src/routes/play/[code]/+page.svelte`), below the fold.
+   - **Fix:** Pin a highlighted one-tap Power-Up bar **above** the tile grid whenever it's the player's turn and they have a usable `Extra Turn` or `Steal a Prize`, plus show a clear *"You won X!"* callout after winning an Action explaining when they can tap it.
+3. **Add an Evergreen (Non-Holiday) Theme Pack:**
+   - Add a year-round pack (e.g., *Game Night* / *Classic Party*) alongside `holiday-2026` so the hosted Cloud Run app works for any gathering, not just Christmas.
+4. **Landmine Mix & Feel-Good Chaos Tuning:**
+   - `LOSE_NEXT_TURN` got big laughs without feeling overly punishing—consider having **2× `LOSE_NEXT_TURN`** instead of 1×.
+   - Having **2× `PASS_PRIZE_RIGHT`** can snowball prizes to the same neighbor (and feels rough when a player with only 1 prize gets zeroed out). Consider making one pass **Left** (via item #2 below) or swapping one `PASS_PRIZE_RIGHT` for another `LOSE_NEXT_TURN` (or optional protection when a player only holds 1 prize).
+5. **Keep Host TV Player List in Fixed Turn Order (Not Score Order):**
+   - Currently the Host TV sidebar (`src/routes/host/[code]/+page.svelte`) sorts players by `leaderboard` (prize count), which makes rows jump around when people score and causes the `▶` active-turn arrow to bounce non-sequentially—making players worry they were skipped.
+   - **Fix:** Render the sidebar in fixed `turnOrder` during active play (reserving score-sorting for the Game Over podium), mark the current leader(s) with a **👑** badge, and label the upcoming player as **Up Next**. (Bonus: show *"Up in N turns"* / *"You're up next!"* on waiting phones, and make `PASS_PRIZE_RIGHT` neighbor order immediately obvious on TV.)
+
+---
+
 ## 1. Optional Hostless / Self-Run Mode (`hostMode: "hosted" | "self_run"`)
 Allow rooms to be created in either **Hosted Mode** (default — dedicated Host at the TV/laptop arbitrates challenges and pacing) or **Self-Run Mode** (great for Fire TV Silk with zero remote fiddling, or phone-only play with no TV at all).
 
